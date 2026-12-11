@@ -1,0 +1,30 @@
+{
+  "name": "Hán Ngữ 1 — Học Tiếng Trung",
+  "short_name": "Hán Ngữ 1",
+  "description": "Ứng dụng học Giáo trình Hán ngữ 1 (Quyển Thượng - Phiên bản 3) hỗ trợ Apple Pencil trên iPad & học Offline",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFFBF5",
+  "theme_color": "#C8322B",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

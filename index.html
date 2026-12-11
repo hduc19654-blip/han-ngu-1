@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Hán Ngữ 1" />
+  <meta name="theme-color" content="#C8322B" />
+  <title>Hán Ngữ 1 — Học Tiếng Trung & Tập Viết Apple Pencil</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Hanzi Writer CDN để hiển thị thứ tự nét chuẩn & chấm nét Apple Pencil (tự chuyển về bảng tự do khi offline) -->
+  <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js" defer></script>
+</head>
+<body>
+  <div id="xmas-snow" class="xmas-snow" aria-hidden="true"></div>
+  <div class="xmas-study-decor" aria-hidden="true">
+    <svg class="xmas-corner-tree left" viewBox="0 0 110 130">
+      <rect x="48" y="102" width="14" height="22" rx="3" fill="#78350F"/>
+      <polygon points="55,10 22,52 88,52" fill="#15803D"/>
+      <polygon points="55,34 16,78 94,78" fill="#166534"/>
+      <polygon points="55,58 10,106 100,106" fill="#14532D"/>
+      <polygon points="55,2 58,10 66,10 60,15 62,23 55,18 48,23 50,15 44,10 52,10" fill="#FBBF24"/>
+      <circle cx="44" cy="46" r="4" fill="#EF4444"/>
+      <circle cx="66" cy="50" r="3.5" fill="#FBBF24"/>
+      <circle cx="38" cy="70" r="4" fill="#38BDF8"/>
+      <circle cx="62" cy="72" r="4" fill="#EF4444"/>
+      <circle cx="76" cy="92" r="4" fill="#FBBF24"/>
+      <circle cx="34" cy="94" r="4" fill="#F472B6"/>
+      <rect x="74" y="106" width="20" height="18" rx="3" fill="#DC2626"/>
+      <rect x="82" y="106" width="4" height="18" fill="#FBBF24"/>
+      <rect x="74" y="113" width="20" height="4" fill="#FBBF24"/>
+    </svg>
+    <svg class="xmas-corner-tree right" viewBox="0 0 110 130">
+      <rect x="48" y="102" width="14" height="22" rx="3" fill="#78350F"/>
+      <polygon points="55,14 24,54 86,54" fill="#16A34A"/>
+      <polygon points="55,38 18,80 92,80" fill="#15803D"/>
+      <polygon points="55,60 12,106 98,106" fill="#14532D"/>
+      <polygon points="55,5 58,13 66,13 60,18 62,26 55,21 48,26 50,18 44,13 52,13" fill="#FBBF24"/>
+      <circle cx="62" cy="46" r="4" fill="#EF4444"/>
+      <circle cx="46" cy="64" r="4" fill="#FBBF24"/>
+      <circle cx="70" cy="74" r="3.5" fill="#38BDF8"/>
+      <circle cx="40" cy="92" r="4" fill="#EF4444"/>
+      <circle cx="68" cy="95" r="4" fill="#FBBF24"/>
+      <rect x="16" y="108" width="22" height="16" rx="3" fill="#16A34A"/>
+      <rect x="25" y="108" width="4" height="16" fill="#FBBF24"/>
+      <rect x="16" y="114" width="22" height="4" fill="#FBBF24"/>
+    </svg>
+  </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" onclick="switchTab('roadmap')">
+        <div class="brand-badge">
+          汉
+          <svg class="santa-hat" viewBox="0 0 64 48" aria-hidden="true">
+            <path d="M8 38 C14 14, 34 6, 52 16 C44 20, 42 28, 44 36 Z" fill="#DC2626"/>
+            <path d="M52 16 C56 19, 57 24, 54 27" stroke="#DC2626" stroke-width="5" stroke-linecap="round" fill="none"/>
+            <circle cx="55" cy="27" r="6" fill="#FFFFFF"/>
+            <rect x="4" y="33" width="44" height="10" rx="5" fill="#FFFFFF"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Hán Ngữ 1 · Phiên Bản 3</div>
+          <div class="brand-sub" id="brand-sub">Tập 1 Quyển Thượng · Mac &amp; iPad Pencil</div>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <span class="stat-pill streak" title="Chuỗi ngày học liên tiếp">🔥 <span id="stat-streak">1</span> ngày</span>
+        <span class="stat-pill xp" title="Điểm kinh nghiệm">⚡ <span id="stat-xp">0</span> XP</span>
+        <span class="stat-pill level" title="Danh hiệu hiện tại">🏅 <span id="stat-level">Tập Sự</span></span>
+        <button class="icon-btn" id="btn-speed" title="Tốc độ đọc tiếng Trung (Chuẩn / Chậm)" onclick="toggleSpeechRate()">🐇</button>
+        <button class="icon-btn" id="btn-sound" title="Bật/tắt âm thanh hiệu ứng" onclick="toggleSfx()">🔊</button>
+        <button class="icon-btn" id="btn-xmas" title="Bật/tắt giao diện Giáng Sinh 🎄" onclick="toggleXmas()">🎄</button>
+        <button class="icon-btn" id="btn-theme" title="Chế độ Sáng / Tối" onclick="toggleTheme()">🌙</button>
+        <button class="icon-btn" title="Hướng dẫn dùng trên iPad & Đồng bộ tiến độ" onclick="openHelpModal()">📱</button>
+      </div>
+    </div>
+    <div class="xmas-lights" id="xmas-lights" aria-hidden="true"></div>
+  </header>
+
+  <nav class="nav-tabs" role="tablist">
+    <button class="nav-tab active" data-tab="roadmap" onclick="switchTab('roadmap')">🗺️ Lộ trình 15 Bài</button>
+    <button class="nav-tab" data-tab="flashcard" onclick="switchTab('flashcard')">⚡ Flashcard &amp; Từ mới</button>
+    <button class="nav-tab" data-tab="writing" onclick="switchTab('writing')">✍️ Tập Viết Apple Pencil</button>
+    <button class="nav-tab" data-tab="games" onclick="switchTab('games')">🎮 Mini-Game Nhớ Nhanh</button>
+    <button class="nav-tab" data-tab="dialogue" onclick="switchTab('dialogue')">📖 Bài Khóa &amp; Ngữ Pháp</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: ROADMAP -->
+    <section id="view-roadmap" class="view active">
+      <div class="hero-banner">
+        <div>
+          <h2 id="hero-greeting">Chinh phục Giáo trình Hán ngữ 1! 🏮</h2>
+          <p id="hero-sub">Học nhanh bằng Mẹo chiết tự + Âm Hán-Việt, luyện viết trực tiếp bằng Apple Pencil trên iPad và cày 4 Mini-Game siêu cuốn.</p>
+        </div>
+        <div class="hero-actions">
+          <button class="btn btn-white" onclick="startSrsReview()">🧠 Ôn tập thông minh (<span id="srs-due-count">0</span>)</button>
+          <button class="btn btn-glass" onclick="switchTab('writing')">✍️ Luyện viết ngay</button>
+          <button class="btn btn-glass" onclick="openSantaGame()">🎅 Chơi Noel Giao Quà</button>
+        </div>
+      </div>
+
+      <div id="lessons-grid" class="lessons-grid"></div>
+    </section>
+
+    <!-- TAB 2: FLASHCARD & VOCAB -->
+    <section id="view-flashcard" class="view">
+      <div class="lesson-bar">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <select id="fc-lesson-select" class="lesson-select" onchange="selectLesson(Number(this.value))"></select>
+          <button class="btn btn-sm" id="btn-fc-mode" onclick="toggleFcSource()">📚 Theo bài</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="btn-toggle-py" onclick="toggleFcPinyin()">👁️ Ẩn Pinyin</button>
+          <button class="btn btn-sm" onclick="shuffleFlashcards()">🔀 Trộn thẻ</button>
+          <span style="font-size:13px;font-weight:700;color:var(--text-muted);" id="fc-counter">1 / 10</span>
+        </div>
+      </div>
+
+      <div class="flashcard-wrap">
+        <div class="flashcard" id="flashcard-el" onclick="flipCard()">
+          <div class="fc-face fc-front">
+            <span class="fc-hv" id="fc-lesson-tag">Bài 1</span>
+            <div class="fc-hanzi" id="fc-zh">你好</div>
+            <div class="fc-pinyin" id="fc-py">nǐ hǎo</div>
+            <div style="display:flex;gap:10px;margin-top:8px;">
+              <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); speakCurrentCard()">🔊 Nghe phát âm</button>
+              <button class="btn btn-soft btn-sm" onclick="event.stopPropagation(); jumpToWriteCurrent()">✍️ Tập viết từ này</button>
+            </div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">Chạm vào thẻ (hoặc phím Space) để lật xem nghĩa &amp; mẹo nhớ nhanh</div>
+          </div>
+
+          <div class="fc-face fc-back">
+            <div>
+              <span class="fc-hv" id="fc-hv">NHĨ HẢO</span>
+              <div class="fc-vi" id="fc-vi" style="margin-top:6px;">Xin chào</div>
+              <div style="color:var(--primary);font-weight:700;margin-top:2px;" id="fc-back-zhpy">你好 · nǐ hǎo</div>
+            </div>
+
+            <div class="fc-tip" id="fc-tip">💡 Mẹo nhớ nhanh...</div>
+
+            <div class="fc-ex">
+              <div>
+                <div style="font-family:var(--font-zh-sans);font-size:17px;font-weight:700;" id="fc-ex-zh">你好！</div>
+                <div style="font-size:12px;color:var(--primary);" id="fc-ex-py">Nǐ hǎo!</div>
+                <div style="font-size:13px;color:var(--text-muted);" id="fc-ex-vi">Xin chào!</div>
+              </div>
+              <button class="icon-btn" onclick="event.stopPropagation(); speakCurrentExample()" title="Nghe câu ví dụ">🔊</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="srs-actions">
+        <button class="srs-btn hard" onclick="rateCard('hard')"><span>😓 Chưa nhớ</span><small>Ôn lại ngay</small></button>
+        <button class="srs-btn good" onclick="rateCard('good')"><span>🤔 Hơi nhớ</span><small>+1 ngày · +8 XP</small></button>
+        <button class="srs-btn easy" onclick="rateCard('easy')"><span>🚀 Thuộc lòng</span><small>+4 ngày · +15 XP</small></button>
+      </div>
+
+      <div class="vocab-header-row">
+        <h3 style="margin:0;">📋 Danh sách từ vựng trong bài</h3>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-sm hidden" id="btn-restore-vocab" onclick="restoreHiddenVocab()">↩️ Khôi phục từ đã xóa</button>
+          <button class="btn btn-primary btn-sm" onclick="openVocabModal()">➕ Thêm từ mới</button>
+        </div>
+      </div>
+      <div id="vocab-list" class="vocab-grid"></div>
+    </section>
+
+    <!-- TAB 3: WRITING STUDIO (APPLE PENCIL) -->
+    <section id="view-writing" class="view">
+      <div class="lesson-bar">
+        <select id="wr-lesson-select" class="lesson-select" onchange="selectLesson(Number(this.value))"></select>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="palm-toggle" id="btn-touchpad-mode" onclick="toggleTouchpadMode()" title="Giữ phím Space và lướt 1 ngón trên Touchpad để viết không cần ấn">
+            👆 Lướt Touchpad (Space): <span id="touchpad-state">TẮT</span>
+          </button>
+          <button class="palm-toggle" id="btn-palm-reject" onclick="togglePalmRejection()">
+            🖊️ Chỉ nhận Apple Pencil: <span id="palm-state">TẮT</span>
+          </button>
+          <span style="font-size:12px;color:var(--text-muted);" id="wr-input-hint">Mac: giữ Space + lướt Touchpad · iPad: bật lọc bút</span>
+        </div>
+      </div>
+
+      <div class="writing-layout">
+        <div class="panel-card">
+          <div style="font-weight:800;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span>Chọn từ cần tập viết</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:12px;color:var(--jade);" id="wr-progress-label">0/0</span>
+              <button class="btn btn-soft btn-sm" style="padding:4px 9px;font-size:12px;" onclick="openVocabModal()" title="Thêm từ mới vào bài này">➕ Thêm từ</button>
+            </div>
+          </div>
+          <div id="char-picker" class="char-picker"></div>
+        </div>
+
+        <div class="panel-card">
+          <div class="pencil-toolbar">
+            <div>
+              <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;">
+                <span id="wr-word-zh" style="font-family:var(--font-zh-sans);font-size:28px;font-weight:800;">你好</span>
+                <span id="wr-word-py" style="color:var(--primary);font-weight:700;font-size:16px;">nǐ hǎo</span>
+                <span id="wr-word-vi" style="color:var(--text-muted);font-size:15px;">Xin chào</span>
+                <button class="icon-btn" onclick="speakWriteWord()" title="Nghe phát âm">🔊</button>
+              </div>
+              <div id="wr-word-tip" style="font-size:13px;color:var(--jade);margin-top:4px;"></div>
+            </div>
+
+            <div class="mode-switch">
+              <button class="mode-pill active" id="mode-guided" onclick="setWritingMode('guided')">🧭 Chuẩn thứ tự nét</button>
+              <button class="mode-pill" id="mode-freehand" onclick="setWritingMode('freehand')">🖌️ Bút lông tự do</button>
+            </div>
+          </div>
+
+          <div class="pencil-stage">
+            <!-- Chọn từng chữ đơn nếu từ có 2-3 chữ -->
+            <div id="subchar-row" class="subchar-row"></div>
+
+            <!-- Khung ô Mễ (米字格) -->
+            <div class="pad-frame" id="pad-frame">
+              <div class="pad-grid"></div>
+              <div class="pad-ghost" id="pad-ghost">你</div>
+              <div id="hanzi-writer-target"></div>
+              <canvas id="freehand-canvas" class="hidden"></canvas>
+            </div>
+
+            <div class="status-banner" id="wr-status">✏️ Dùng Apple Pencil hoặc chuột viết nét đầu tiên vào khung!</div>
+
+            <!-- Controls cho chế độ Chuẩn nét -->
+            <div class="pencil-controls" id="guided-controls">
+              <button class="btn btn-primary btn-sm" onclick="animateStroke()">▶ Xem mẫu nét</button>
+              <button class="btn btn-sm" onclick="restartStrokeQuiz()">🔄 Viết lại</button>
+              <button class="btn btn-sm" id="btn-outline" onclick="toggleGuidedOutline()">👁️ Ẩn/Hiện bóng mờ</button>
+              <button class="btn btn-jade btn-sm" onclick="nextWriteChar()">➡️ Chữ tiếp theo</button>
+            </div>
+
+            <!-- Controls cho chế độ Bút lông tự do -->
+            <div class="pencil-controls hidden" id="freehand-controls">
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button class="ink-dot active" style="background:#1F1A17" onclick="setInkColor('#1F1A17', this)" title="Mực tàu"></button>
+                <button class="ink-dot" style="background:#C8322B" onclick="setInkColor('#C8322B', this)" title="Đỏ son"></button>
+                <button class="ink-dot" style="background:#16795B" onclick="setInkColor('#16795B', this)" title="Xanh ngọc"></button>
+              </div>
+              <label style="font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px;">
+                Ngòi: <input type="range" id="brush-size" min="4" max="26" value="14" style="width:80px;" />
+              </label>
+              <button class="btn btn-sm" onclick="toggleFreehandGhost()">👻 Bật/Tắt chữ mờ</button>
+              <button class="btn btn-sm" onclick="undoCanvas()">↩️ Hoàn tác</button>
+              <button class="btn btn-sm" onclick="clearCanvas()">🧹 Xóa bảng</button>
+              <button class="btn btn-jade btn-sm" onclick="markCharPracticed()">✅ Đã luyện (+10 XP)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MINI-GAMES -->
+    <section id="view-games" class="view">
+      <div class="lesson-bar">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <select id="gm-lesson-select" class="lesson-select" onchange="selectLesson(Number(this.value))"></select>
+          <label style="font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="gm-all-lessons" onchange="startActiveGame()" /> Trộn tất cả 15 bài
+          </label>
+        </div>
+        <div style="font-size:14px;font-weight:800;color:var(--gold);">🏆 Kỷ lục 60s: <span id="gm-highscore">0</span> điểm</div>
+      </div>
+
+      <div class="game-tabs">
+        <button class="game-card-btn active" data-game="match" onclick="switchGame('match')">
+          <span class="g-ico">🃏</span>
+          <span class="g-title">Ghép Cặp Tốc Độ</span>
+          <span class="g-desc">Nối nhanh Chữ Hán ↔ Nghĩa Việt</span>
+        </button>
+        <button class="game-card-btn" data-game="listen" onclick="switchGame('listen')">
+          <span class="g-ico">🎧</span>
+          <span class="g-title">Nghe &amp; Bắt Chữ</span>
+          <span class="g-desc">Phản xạ nghe âm thanh chuẩn</span>
+        </button>
+        <button class="game-card-btn" data-game="sentence" onclick="switchGame('sentence')">
+          <span class="g-ico">🧩</span>
+          <span class="g-title">Ghép Câu Hội Thoại</span>
+          <span class="g-desc">Xếp chữ thành câu chuẩn ngữ pháp</span>
+        </button>
+        <button class="game-card-btn" data-game="blitz" onclick="switchGame('blitz')">
+          <span class="g-ico">⚡</span>
+          <span class="g-title">Đấu Trường 60 Giây</span>
+          <span class="g-desc">Combo x3 phá kỷ lục cá nhân</span>
+        </button>
+        <button class="game-card-btn xmas-game-card" data-game="santa" onclick="switchGame('santa')">
+          <span class="g-ico">🎅</span>
+          <span class="g-title">Noel Giao Quà ✨</span>
+          <span class="g-desc">Bắt đúng hộp quà Chữ Hán đang rơi</span>
+        </button>
+      </div>
+
+      <div id="game-arena" class="game-arena"></div>
+    </section>
+
+    <!-- TAB 5: DIALOGUE & GRAMMAR -->
+    <section id="view-dialogue" class="view">
+      <div class="lesson-bar">
+        <select id="dl-lesson-select" class="lesson-select" onchange="selectLesson(Number(this.value))"></select>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="playFullDialogue()">▶ Nghe cả hội thoại</button>
+          <button class="btn btn-sm" id="btn-dl-py" onclick="toggleDialogueOpt('py')">👁️ Ẩn Pinyin</button>
+          <button class="btn btn-sm" id="btn-dl-vi" onclick="toggleDialogueOpt('vi')">👁️ Ẩn Dịch Việt</button>
+        </div>
+      </div>
+
+      <h3 style="margin:0 0 12px;">💬 Bài khóa (课文) — Chạm vào từng câu để nghe</h3>
+      <div id="dialogue-list" class="dialogue-list"></div>
+
+      <h3 style="margin:24px 0 12px;">📌 Điểm Ngữ Pháp Cốt Lõi (语法)</h3>
+      <div id="grammar-list"></div>
+    </section>
+  </main>
+
+  <!-- MODAL HƯỚNG DẪN IPAD & ĐỒNG BỘ -->
+  <div class="modal-backdrop" id="help-modal" onclick="if(event.target===this) closeHelpModal()">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="margin:0;">📱 Dùng trên iPad &amp; Đồng bộ Tiến độ</h3>
+        <button class="icon-btn" onclick="closeHelpModal()">✕</button>
+      </div>
+      <div style="font-size:14px;line-height:1.6;">
+        <p><strong>1. Cài thành App trên iPad &amp; Học Offline (không cần bật Mac):</strong></p>
+        <ul style="padding-left:18px;margin-top:4px;">
+          <li>Mở đường dẫn web của ứng dụng bằng <strong>Safari</strong> trên iPad.</li>
+          <li>Bấm nút <strong>Chia sẻ (Share ⬆️) → Thêm vào Màn hình chính (Add to Home Screen)</strong> để dùng toàn màn hình như ứng dụng gốc!</li>
+          <li>Ứng dụng tự động lưu Offline sau lần mở đầu tiên — mất mạng vẫn học và tập viết bình thường.</li>
+          <li>Vào tab <strong>✍️ Tập Viết</strong> và bật <strong>🖊️ Chỉ nhận Apple Pencil</strong> để chống tì cổ tay.</li>
+        </ul>
+        <p><strong>2. Đồng bộ tiến độ giữa Mac và iPad:</strong></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <button class="btn btn-sm btn-primary" onclick="exportProgress()">📤 Sao chép mã tiến độ</button>
+          <button class="btn btn-sm" onclick="importProgress()">📥 Nhập mã tiến độ</button>
+          <button class="btn btn-sm" style="color:#DC2626;" onclick="resetProgress()">🗑️ Đặt lại từ đầu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL THÊM / SỬA TỪ MỚI -->
+  <div class="modal-backdrop" id="vocab-modal" onclick="if(event.target===this) closeVocabModal()">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3 style="margin:0;" id="vm-title">➕ Thêm từ mới vào bài</h3>
+        <button class="icon-btn" type="button" onclick="closeVocabModal()">✕</button>
+      </div>
+      <form id="vocab-form" class="form-grid" onsubmit="saveCustomVocab(event)">
+        <input type="hidden" id="vm-edit-id" value="" />
+        <input type="hidden" id="vm-edit-lesson" value="" />
+
+        <label class="form-field">
+          <span>Chọn bài học *</span>
+          <select id="vm-lesson" class="form-input" required></select>
+        </label>
+
+        <div class="form-row">
+          <label class="form-field">
+            <span>Chữ Hán *</span>
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="vm-zh" class="form-input" placeholder="VD: 老师" required autocomplete="off" oninput="onVocabInputSuggest('zh')" />
+              <button class="icon-btn" type="button" onclick="previewVocabModalZh()" title="Nghe thử phát âm">🔊</button>
+            </div>
+          </label>
+          <label class="form-field">
+            <span>Pinyin * <small style="font-weight:500;color:var(--text-muted);">(gõ không dấu cũng được)</small></span>
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="vm-py" class="form-input" placeholder="VD: laoshi hoặc lǎoshī" required autocomplete="off" oninput="onVocabInputSuggest('py')" />
+              <button class="btn btn-soft btn-sm" type="button" id="vm-ai-btn" onclick="triggerAiVocabSuggest()" title="Gợi ý & tự điền toàn bộ bằng AI" style="white-space:nowrap;padding:0 10px;">✨ AI</button>
+            </div>
+          </label>
+        </div>
+
+        <div id="vm-suggest-box" class="suggest-box hidden">
+          <div class="suggest-header">
+            <span id="vm-suggest-status">✨ Gợi ý tự điền (chạm để điền toàn bộ)</span>
+            <button type="button" class="suggest-close" onclick="hideVocabSuggestions()">Ẩn</button>
+          </div>
+          <div id="vm-suggest-list" class="suggest-list"></div>
+        </div>
+
+        <div class="form-row">
+          <label class="form-field">
+            <span>Nghĩa tiếng Việt *</span>
+            <input type="text" id="vm-vi" class="form-input" placeholder="VD: thầy giáo, cô giáo" required autocomplete="off" oninput="onVocabInputSuggest('vi')" />
+          </label>
+          <label class="form-field">
+            <span>Âm Hán-Việt (tùy chọn)</span>
+            <input type="text" id="vm-hv" class="form-input" placeholder="VD: LÃO SƯ" autocomplete="off" />
+          </label>
+        </div>
+
+        <label class="form-field">
+          <span>Mẹo nhớ nhanh / Chiết tự (tùy chọn)</span>
+          <input type="text" id="vm-tip" class="form-input" placeholder="VD: 老 (già/lâu năm) + 师 (thầy)" autocomplete="off" />
+        </label>
+
+        <details class="form-details" id="vm-ex-details">
+          <summary>💬 Thêm câu ví dụ (tùy chọn)</summary>
+          <div class="form-grid" style="margin-top:10px;">
+            <input type="text" id="vm-ex-zh" class="form-input" placeholder="Câu ví dụ chữ Hán (VD: 老师好！)" autocomplete="off" />
+            <input type="text" id="vm-ex-py" class="form-input" placeholder="Pinyin ví dụ (VD: Lǎoshī hǎo!)" autocomplete="off" />
+            <input type="text" id="vm-ex-vi" class="form-input" placeholder="Nghĩa ví dụ (VD: Em chào thầy/cô!)" autocomplete="off" />
+          </div>
+        </details>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button type="button" class="btn btn-sm" onclick="closeVocabModal()">Hủy</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="vm-submit-btn">💾 Lưu từ mới</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
