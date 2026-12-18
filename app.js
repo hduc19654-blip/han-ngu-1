@@ -2475,8 +2475,17 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   updateTouchpadUI();
 
-  // Register Offline PWA Service Worker
+  // Register Offline PWA Service Worker (auto-reload once when a new version activates)
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+    navigator.serviceWorker
+      .register("./sw.js", { updateViaCache: "none" })
+      .then(reg => reg.update().catch(() => {}))
+      .catch(() => {});
   }
 });

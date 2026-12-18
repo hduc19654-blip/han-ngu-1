@@ -1,11 +1,11 @@
-const CACHE_NAME = "hanngu1-pwa-v11";
+const CACHE_NAME = "hanngu1-pwa-v12";
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css",
-  "./data.js",
-  "./app.js",
+  "./styles.css?v=12",
+  "./data.js?v=12",
+  "./app.js?v=12",
   "./manifest.json",
   "./favicon.svg",
   "./apple-touch-icon.png",
@@ -19,7 +19,13 @@ const OPTIONAL_CDN_ASSETS = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      await cache.addAll(CORE_ASSETS);
+      // Bypass browser 10-min HTTP cache on GitHub Pages so updates land immediately
+      await Promise.all(
+        CORE_ASSETS.map(async (url) => {
+          const res = await fetch(new Request(url, { cache: "reload" }));
+          if (res.ok) await cache.put(url, res);
+        })
+      );
       await Promise.allSettled(OPTIONAL_CDN_ASSETS.map((url) => cache.add(url)));
       await self.skipWaiting();
     })
@@ -62,10 +68,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first cho file của app (tự cập nhật khi có mạng, chạy mượt khi Offline)
+  // Network-first (revalidate ETag với GitHub Pages) để luôn lấy bản mới nhất khi có mạng, fallback cache khi Offline
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: "no-cache" })
         .then((res) => {
           if (res && res.ok) {
             const clone = res.clone();
@@ -74,7 +80,7 @@ self.addEventListener("fetch", (event) => {
           return res;
         })
         .catch(async () => {
-          const cached = await caches.match(req);
+          const cached = await caches.match(req, { ignoreSearch: false }) || await caches.match(req, { ignoreSearch: true });
           if (cached) return cached;
           if (req.mode === "navigate") {
             return caches.match("./index.html");
