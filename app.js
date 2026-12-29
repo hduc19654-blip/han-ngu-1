@@ -929,6 +929,7 @@ function toggleRandomHide(field) {
     return;
   }
   rndHide = next;
+  if (field === "zh") rndGuidedOutline = !rndHide.zh;
   rndRevealed = false;
   updateRandomHideButtons();
   renderRandomCard();
@@ -937,6 +938,7 @@ function toggleRandomHide(field) {
 
 function setRandomHidePreset(hideZh, hidePy, hideVi) {
   rndHide = { zh: hideZh, py: hidePy, vi: hideVi };
+  rndGuidedOutline = !hideZh;
   rndRevealed = false;
   updateRandomHideButtons();
   renderRandomCard();
@@ -1055,10 +1057,10 @@ function flashRandomOutline() {
   clearTimeout(rndFlashTimer);
   playSfx("flip");
   if (rndPadMode === "guided" && rndWriter) {
-    rndWriter.showOutline();
+    rndWriter.showOutline({ duration: 0 });
     rndFlashTimer = setTimeout(() => {
-      if (rndWriter && !rndGuidedOutline && rndHide.zh && !rndRevealed) {
-        rndWriter.hideOutline();
+      if (rndWriter && !rndGuidedOutline) {
+        rndWriter.hideOutline({ duration: 0 });
       }
     }, 1200);
   } else if (rndPadMode === "free") {
@@ -1505,7 +1507,7 @@ function initRandomHanziWriter() {
   const size = Math.min(document.getElementById("rnd-pad-frame")?.clientWidth || 320, 340);
   const strokeCol = state.theme === "dark" ? "#F7F2EC" : "#1F1A17";
   const outlineCol = state.theme === "dark" ? "#4A4038" : "#DFD4C5";
-  const showOutlineNow = rndGuidedOutline || (!rndHide.zh);
+  const showOutlineNow = rndGuidedOutline;
 
   try {
     rndWriter = window.HanziWriter.create(target, ch, {
@@ -1578,10 +1580,11 @@ function restartRandomQuiz() {
 }
 
 function toggleRandomGuidedOutline() {
+  clearTimeout(rndFlashTimer);
   rndGuidedOutline = !rndGuidedOutline;
   if (rndWriter) {
-    if (rndGuidedOutline) rndWriter.showOutline();
-    else rndWriter.hideOutline();
+    if (rndGuidedOutline) rndWriter.showOutline({ duration: 0 });
+    else rndWriter.hideOutline({ duration: 0 });
   }
 }
 
@@ -1906,8 +1909,8 @@ function restartStrokeQuiz() {
 function toggleGuidedOutline() {
   guidedOutlineVisible = !guidedOutlineVisible;
   if (writerInstance) {
-    if (guidedOutlineVisible) writerInstance.showOutline();
-    else writerInstance.hideOutline();
+    if (guidedOutlineVisible) writerInstance.showOutline({ duration: 0 });
+    else writerInstance.hideOutline({ duration: 0 });
   }
 }
 
