@@ -493,6 +493,9 @@ function switchTab(tab) {
   spacePenDown = false;
   document.getElementById("pad-frame")?.classList.remove("pen-down");
   endSpaceStroke();
+  rndSpacePenDown = false;
+  document.getElementById("rnd-pad-frame")?.classList.remove("pen-down");
+  endRndSpaceStroke();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 
   currentTab = tab;
@@ -836,6 +839,7 @@ function initRandomReview() {
     pickNextFromQueue();
   } else {
     renderRandomCard();
+    if (rndPadEnabled) refreshRandomPadForCurrentWord();
   }
   renderRandomExcludedList();
 }
@@ -873,7 +877,12 @@ function pickNextFromQueue() {
   }
   rndCurrent = rndQueue.shift() || pool[0];
   rndRevealed = false;
+  rndGhostVisible = false;
+  rndSubCharIdx = 0;
   renderRandomCard();
+  if (rndPadEnabled) {
+    refreshRandomPadForCurrentWord();
+  }
 }
 
 function nextRandomWord() {
@@ -912,6 +921,9 @@ function toggleRandomReveal() {
   rndRevealed = !rndRevealed;
   playSfx("flip");
   renderRandomCard();
+  if (rndPadEnabled && rndPadMode === "guided") {
+    renderRandomSubCharButtons();
+  }
 }
 
 function speakRandomWord() {
@@ -1070,6 +1082,417 @@ function renderRandomExcludedList() {
       </div>
     `)
     .join("");
+}
+
+// --- Random Tab Integrated Writing Pad (Freehand + Guided Hanzi Writer + Space Glide) ---
+let rndPadEnabled = true;
+let rndPadMode = "free"; // 'free' | 'guided'
+let rndGhostVisible = false;
+let rndGuidedOutline = false;
+let rndSubCharIdx = 0;
+let rndWriter = null;
+let rndCanvas = null;
+let rndCtx = null;
+let rndIsDrawing = false;
+let rndStrokes = [];
+let rndCurStroke = [];
+let rndPadEventsBound = false;
+let rndPointerInPad = false;
+let rndSpacePenDown = false;
+let rndSpaceStrokeActive = false;
+let rndLastClientX = 0;
+let rndLastClientY = 0;
+let rndSyntheticEvt = false;
+
+function getRandomHanziChars() {
+  if (!rndCurrent) return [];
+  return [...rndCurrent.zh].filter(c => /[\u4e00-\u9fff]/.test(c));
+}
+
+function toggleRandomPad() {
+  rndPadEnabled = !rndPadEnabled;
+  const ws = document.getElementById("rnd-workspace");
+  const card = document.getElementById("rnd-pad-card");
+  const btn = document.getElementById("rnd-pad-toggle");
+  const st = document.getElementById("rnd-pad-state");
+  if (ws) ws.classList.toggle("no-pad", !rndPadEnabled);
+  if (card) card.classList.toggle("hidden", !rndPadEnabled);
+  if (btn) btn.classList.toggle("on", rndPadEnabled);
+  if (st) st.textContent = rndPadEnabled ? "BẬT" : "TẮT";
+  if (rndPadEnabled) {
+    refreshRandomPadForCurrentWord();
+  } else {
+    rndSpacePenDown = false;
+    endRndSpaceStroke();
+  }
+}
+
+function setRandomPadMode(mode) {
+  rndPadMode = mode;
+  endRndSpaceStroke();
+  refreshRandomPadForCurrentWord();
+}
+
+function bindRandomPadEvents() {
+  if (rndPadEventsBound) return;
+  const c = document.getElementById("rnd-freehand-canvas");
+  const target = document.getElementById("rnd-hanzi-target");
+  const frame = document.getElementById("rnd-pad-frame");
+  if (!c || !target || !frame) return;
+  rndPadEventsBound = true;
+
+  const onMove = e => {
+    if (rndSyntheticEvt) return;
+    rndPointerInPad = true;
+    rndLastClientX = e.clientX;
+    rndLastClientY = e.clientY;
+    if (touchpadMode && currentTab === "random" && rndPadEnabled && rndSpacePenDown && e.pointerType !== "touch") {
+      if (!rndSpaceStrokeActive) startRndSpaceStroke(e.clientX, e.clientY);
+      else moveRndSpaceStroke(e.clientX, e.clientY);
+    }
+  };
+  frame.addEventListener("pointerenter", onMove);
+  frame.addEventListener("pointermove", onMove);
+  frame.addEventListener("pointerleave", () => {
+    rndPointerInPad = false;
+    if (rndSpaceStrokeActive) endRndSpaceStroke();
+  });
+
+  // Palm rejection guard for guided target
+  ["pointerdown", "pointermove"].forEach(evName => {
+    target.addEventListener(
+      evName,
+      e => {
+        if (palmReject && e.pointerType === "touch") {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      },
+      true
+    );
+  });
+
+  c.addEventListener("pointerdown", e => {
+    if (palmReject && e.pointerType !== "pen") return;
+    e.preventDefault();
+    c.setPointerCapture(e.pointerId);
+    rndIsDrawing = true;
+    const pt = getRndCanvasPoint(e, c);
+    rndCurStroke = [pt];
+    drawRndSegment(pt, pt);
+  });
+
+  c.addEventListener("pointermove", e => {
+    if (!rndIsDrawing || rndSpaceStrokeActive) return;
+    if (palmReject && e.pointerType !== "pen") return;
+    e.preventDefault();
+    const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of events) {
+      const pt = getRndCanvasPoint(ev, c);
+      const prev = rndCurStroke[rndCurStroke.length - 1];
+      if (prev) drawRndSegment(prev, pt);
+      rndCurStroke.push(pt);
+    }
+  });
+
+  const endFn = () => {
+    if (!rndIsDrawing) return;
+    rndIsDrawing = false;
+    if (rndCurStroke.length > 0) {
+      rndStrokes.push({ color: state.theme === "dark" ? "#F7F2EC" : "#1F1A17", points: rndCurStroke });
+    }
+    rndCurStroke = [];
+  };
+  c.addEventListener("pointerup", endFn);
+  c.addEventListener("pointercancel", endFn);
+}
+
+function getRndCanvasPoint(e, c) {
+  const rect = c.getBoundingClientRect();
+  const pressure = e.pointerType === "pen" && e.pressure > 0 ? e.pressure : 0.55;
+  const width = Math.max(2.5, 11 * (0.35 + pressure * 1.15));
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top, w: width };
+}
+
+function drawRndSegment(p1, p2, color) {
+  if (!rndCtx) return;
+  rndCtx.strokeStyle = color || (state.theme === "dark" ? "#F7F2EC" : "#1F1A17");
+  rndCtx.lineWidth = (p1.w + p2.w) / 2;
+  rndCtx.beginPath();
+  rndCtx.moveTo(p1.x, p1.y);
+  rndCtx.lineTo(p2.x, p2.y);
+  rndCtx.stroke();
+}
+
+function setupRandomCanvas() {
+  rndCanvas = document.getElementById("rnd-freehand-canvas");
+  const frame = document.getElementById("rnd-pad-frame");
+  if (!rndCanvas || !frame) return;
+  const rect = frame.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 2;
+  const w = Math.max(rect.width, 280);
+  const h = Math.max(rect.height, 280);
+  rndCanvas.width = w * dpr;
+  rndCanvas.height = h * dpr;
+  rndCtx = rndCanvas.getContext("2d");
+  rndCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  rndCtx.lineCap = "round";
+  rndCtx.lineJoin = "round";
+}
+
+function redrawRandomCanvas() {
+  if (!rndCtx || !rndCanvas) return;
+  const dpr = window.devicePixelRatio || 2;
+  rndCtx.clearRect(0, 0, rndCanvas.width / dpr, rndCanvas.height / dpr);
+  for (const s of rndStrokes) {
+    for (let i = 1; i < s.points.length; i++) {
+      drawRndSegment(s.points[i - 1], s.points[i], s.color);
+    }
+    if (s.points.length === 1) drawRndSegment(s.points[0], s.points[0], s.color);
+  }
+}
+
+function clearRandomCanvas() {
+  rndStrokes = [];
+  redrawRandomCanvas();
+}
+
+function undoRandomCanvas() {
+  rndStrokes.pop();
+  redrawRandomCanvas();
+}
+
+function toggleRandomGhost() {
+  rndGhostVisible = !rndGhostVisible;
+  const ghost = document.getElementById("rnd-pad-ghost");
+  const btn = document.getElementById("rnd-ghost-btn");
+  if (ghost) ghost.classList.toggle("hidden", !rndGhostVisible || rndPadMode !== "free");
+  if (btn) btn.classList.toggle("btn-soft", rndGhostVisible);
+}
+
+function renderRandomSubCharButtons() {
+  const row = document.getElementById("rnd-subchar-row");
+  if (!row) return;
+  const chars = getRandomHanziChars();
+  if (rndPadMode !== "guided" || chars.length <= 1) {
+    row.classList.add("hidden");
+    row.innerHTML = "";
+    return;
+  }
+  const blind = rndHide.zh && !rndRevealed;
+  row.classList.remove("hidden");
+  row.innerHTML = chars
+    .map((ch, i) => `
+      <button class="subchar-btn ${i === rndSubCharIdx ? "active" : ""}" style="width:auto;min-width:46px;padding:0 10px;font-size:${blind ? "14px" : "24px"};" onclick="selectRandomSubChar(${i})">
+        ${blind ? `Chữ ${i + 1}` : escapeHtml(ch)}
+      </button>
+    `)
+    .join("");
+}
+
+function selectRandomSubChar(i) {
+  rndSubCharIdx = i;
+  initRandomHanziWriter();
+}
+
+function initRandomHanziWriter() {
+  const target = document.getElementById("rnd-hanzi-target");
+  const statusEl = document.getElementById("rnd-pad-status");
+  if (!target) return;
+  target.innerHTML = "";
+  const chars = getRandomHanziChars();
+  if (chars.length === 0) return;
+  if (rndSubCharIdx >= chars.length) rndSubCharIdx = 0;
+  const ch = chars[rndSubCharIdx];
+  renderRandomSubCharButtons();
+
+  if (typeof window.HanziWriter === "undefined") {
+    if (statusEl) statusEl.textContent = "⚠️ Cần mạng để tải dữ liệu nét. Đã chuyển sang chế độ Tự do!";
+    rndPadMode = "free";
+    refreshRandomPadForCurrentWord();
+    return;
+  }
+
+  const size = Math.min(document.getElementById("rnd-pad-frame")?.clientWidth || 320, 340);
+  const strokeCol = state.theme === "dark" ? "#F7F2EC" : "#1F1A17";
+  const outlineCol = state.theme === "dark" ? "#4A4038" : "#DFD4C5";
+  const showOutlineNow = rndGuidedOutline || (!rndHide.zh);
+
+  try {
+    rndWriter = window.HanziWriter.create(target, ch, {
+      width: size,
+      height: size,
+      padding: 16,
+      showOutline: showOutlineNow,
+      showCharacter: false,
+      strokeColor: strokeCol,
+      outlineColor: outlineCol,
+      drawingColor: "#C8322B",
+      highlightColor: "#16795B",
+      drawingWidth: 24,
+      showHintAfterMisses: 2,
+      highlightOnComplete: true
+    });
+    startRandomQuiz(ch);
+  } catch {
+    rndPadMode = "free";
+    refreshRandomPadForCurrentWord();
+  }
+}
+
+function startRandomQuiz(ch) {
+  if (!rndWriter) return;
+  const statusEl = document.getElementById("rnd-pad-status");
+  const chars = getRandomHanziChars();
+  const label = rndHide.zh && !rndRevealed ? `chữ thứ ${rndSubCharIdx + 1}/${chars.length}` : `chữ「${ch}」`;
+  if (statusEl) {
+    statusEl.textContent = touchpadMode
+      ? `👆 Đưa trỏ vào khung + giữ Space lướt Touchpad (hoặc kéo chuột) để viết ${label}!`
+      : `✏️ Viết ${label} đúng thứ tự nét (sai 2 lần sẽ có gợi ý nét)!`;
+  }
+  rndWriter.quiz({
+    onMistake: () => {
+      playSfx("bad");
+      if (statusEl) statusEl.textContent = "💡 Chưa đúng nét — thử lại hoặc bấm '▶ Xem mẫu nét' nhé!";
+    },
+    onCorrectStroke: data => {
+      playSfx("flip");
+      if (statusEl) statusEl.textContent = `👍 Chuẩn nét! Còn ${data.strokesRemaining} nét nữa...`;
+    },
+    onComplete: () => {
+      playSfx("win");
+      if (rndSubCharIdx + 1 < chars.length) {
+        if (statusEl) statusEl.textContent = `🎉 Xong chữ「${ch}」! Chuyển sang chữ tiếp theo...`;
+        setTimeout(() => {
+          rndSubCharIdx++;
+          initRandomHanziWriter();
+        }, 650);
+      } else {
+        if (statusEl) statusEl.textContent = `🎉 Xuất sắc! Bạn đã viết chuẩn toàn bộ từ「${rndCurrent?.zh || ch}」!`;
+        speakRandomWord();
+      }
+    }
+  });
+}
+
+function animateRandomStroke() {
+  if (!rndWriter) return;
+  const chars = getRandomHanziChars();
+  const ch = chars[rndSubCharIdx] || chars[0];
+  rndWriter.animateCharacter({ onComplete: () => startRandomQuiz(ch) });
+}
+
+function restartRandomQuiz() {
+  const chars = getRandomHanziChars();
+  const ch = chars[rndSubCharIdx] || chars[0];
+  startRandomQuiz(ch);
+}
+
+function toggleRandomGuidedOutline() {
+  rndGuidedOutline = !rndGuidedOutline;
+  if (rndWriter) {
+    if (rndGuidedOutline) rndWriter.showOutline();
+    else rndWriter.hideOutline();
+  }
+}
+
+function refreshRandomPadForCurrentWord() {
+  bindRandomPadEvents();
+  const frame = document.getElementById("rnd-pad-frame");
+  if (frame) frame.classList.toggle("touchpad-ready", touchpadMode);
+
+  document.getElementById("rnd-mode-free")?.classList.toggle("active", rndPadMode === "free");
+  document.getElementById("rnd-mode-guided")?.classList.toggle("active", rndPadMode === "guided");
+  document.getElementById("rnd-free-controls")?.classList.toggle("hidden", rndPadMode !== "free");
+  document.getElementById("rnd-guided-controls")?.classList.toggle("hidden", rndPadMode !== "guided");
+  document.getElementById("rnd-freehand-canvas")?.classList.toggle("hidden", rndPadMode !== "free");
+  document.getElementById("rnd-hanzi-target")?.classList.toggle("hidden", rndPadMode !== "guided");
+
+  const ghost = document.getElementById("rnd-pad-ghost");
+  const chars = getRandomHanziChars();
+  if (ghost) {
+    ghost.textContent = chars.join("") || (rndCurrent?.zh || "");
+    ghost.classList.toggle("hidden", rndPadMode !== "free" || !rndGhostVisible);
+  }
+  document.getElementById("rnd-ghost-btn")?.classList.toggle("btn-soft", rndGhostVisible);
+
+  if (rndPadMode === "free") {
+    document.getElementById("rnd-subchar-row")?.classList.add("hidden");
+    setupRandomCanvas();
+    clearRandomCanvas();
+    const st = document.getElementById("rnd-pad-status");
+    if (st) {
+      st.textContent = touchpadMode
+        ? "👆 Đưa trỏ vào khung + giữ Space lướt Touchpad (hoặc Apple Pencil) để viết nhớ chữ → bấm '👻 So chữ mờ' kiểm tra!"
+        : "✏️ Tự viết chữ Hán bằng Apple Pencil/chuột rồi bấm '👁️ Hiện đáp án' hoặc '👻 So chữ mờ' để đối chiếu!";
+    }
+  } else {
+    initRandomHanziWriter();
+  }
+}
+
+function dispatchRndGuidedMouse(type, clientX, clientY) {
+  const svg = document.querySelector("#rnd-hanzi-target svg");
+  if (!svg) return;
+  rndSyntheticEvt = true;
+  try {
+    svg.dispatchEvent(
+      new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        clientX,
+        clientY,
+        button: 0,
+        buttons: type === "mouseup" ? 0 : 1
+      })
+    );
+  } finally {
+    rndSyntheticEvt = false;
+  }
+}
+
+function startRndSpaceStroke(clientX, clientY) {
+  if (rndSpaceStrokeActive) return;
+  rndSpaceStrokeActive = true;
+  if (rndPadMode === "guided") {
+    dispatchRndGuidedMouse("mousedown", clientX, clientY);
+  } else {
+    const c = document.getElementById("rnd-freehand-canvas");
+    if (!c) return;
+    rndIsDrawing = true;
+    const pt = getRndCanvasPoint({ clientX, clientY, pointerType: "mouse", pressure: 0.55 }, c);
+    rndCurStroke = [pt];
+    drawRndSegment(pt, pt);
+  }
+}
+
+function moveRndSpaceStroke(clientX, clientY) {
+  if (!rndSpaceStrokeActive) return;
+  if (rndPadMode === "guided") {
+    dispatchRndGuidedMouse("mousemove", clientX, clientY);
+  } else {
+    const c = document.getElementById("rnd-freehand-canvas");
+    if (!c || !rndIsDrawing) return;
+    const pt = getRndCanvasPoint({ clientX, clientY, pointerType: "mouse", pressure: 0.55 }, c);
+    const prev = rndCurStroke[rndCurStroke.length - 1];
+    if (prev) drawRndSegment(prev, pt);
+    rndCurStroke.push(pt);
+  }
+}
+
+function endRndSpaceStroke() {
+  if (!rndSpaceStrokeActive) return;
+  rndSpaceStrokeActive = false;
+  if (rndPadMode === "guided") {
+    dispatchRndGuidedMouse("mouseup", rndLastClientX, rndLastClientY);
+  } else if (rndIsDrawing) {
+    rndIsDrawing = false;
+    if (rndCurStroke.length > 0) {
+      rndStrokes.push({ color: state.theme === "dark" ? "#F7F2EC" : "#1F1A17", points: rndCurStroke });
+    }
+    rndCurStroke = [];
+  }
 }
 
 // ============================================================================
@@ -2705,7 +3128,15 @@ document.addEventListener("keydown", e => {
   if (currentTab === "random" && !["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
     if (e.code === "Space") {
       e.preventDefault();
-      toggleRandomReveal();
+      if (rndPadEnabled && touchpadMode && rndPointerInPad) {
+        if (!e.repeat && !rndSpacePenDown) {
+          rndSpacePenDown = true;
+          document.getElementById("rnd-pad-frame")?.classList.add("pen-down");
+          if (!rndSpaceStrokeActive) startRndSpaceStroke(rndLastClientX, rndLastClientY);
+        }
+      } else if (!e.repeat) {
+        toggleRandomReveal();
+      }
       return;
     }
     if (e.code === "ArrowRight") {
@@ -2739,6 +3170,12 @@ document.addEventListener("keyup", e => {
     document.getElementById("pad-frame")?.classList.remove("pen-down");
     endSpaceStroke();
   }
+  if (e.code === "Space" && rndSpacePenDown) {
+    e.preventDefault();
+    rndSpacePenDown = false;
+    document.getElementById("rnd-pad-frame")?.classList.remove("pen-down");
+    endRndSpaceStroke();
+  }
 });
 
 window.addEventListener("blur", () => {
@@ -2746,6 +3183,11 @@ window.addEventListener("blur", () => {
     spacePenDown = false;
     document.getElementById("pad-frame")?.classList.remove("pen-down");
     endSpaceStroke();
+  }
+  if (rndSpacePenDown || rndSpaceStrokeActive) {
+    rndSpacePenDown = false;
+    document.getElementById("rnd-pad-frame")?.classList.remove("pen-down");
+    endRndSpaceStroke();
   }
 });
 
