@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=15" />
+  <link rel="stylesheet" href="styles.css?v=16" />
   <!-- Hanzi Writer CDN để hiển thị thứ tự nét chuẩn & chấm nét Apple Pencil (tự chuyển về bảng tự do khi offline) -->
   <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js" defer></script>
 </head>
@@ -191,78 +191,80 @@
       </div>
 
       <div class="rnd-presets">
-        <span style="font-size:12px;font-weight:700;color:var(--text-muted);">Chọn nhanh (ẩn 2/3):</span>
-        <button class="btn btn-sm" onclick="setRandomHidePreset(false, true, true)">Chỉ hiện Chữ Hán</button>
-        <button class="btn btn-sm" onclick="setRandomHidePreset(true, false, true)">Chỉ hiện Pinyin</button>
+        <span style="font-size:12px;font-weight:700;color:var(--text-muted);">Chọn nhanh:</span>
+        <button class="btn btn-sm" onclick="setRandomHidePreset(true, false, false)">✍️ Ẩn Chữ Hán (viết nhớ)</button>
         <button class="btn btn-sm" onclick="setRandomHidePreset(true, true, false)">Chỉ hiện Tiếng Việt</button>
+        <button class="btn btn-sm" onclick="setRandomHidePreset(true, false, true)">Chỉ hiện Pinyin</button>
+        <button class="btn btn-sm" onclick="setRandomHidePreset(false, true, true)">Chỉ hiện Chữ Hán</button>
         <button class="btn btn-sm" onclick="setRandomHidePreset(false, false, false)">👁️ Hiện cả 3</button>
-        <button class="palm-toggle on" id="rnd-pad-toggle" onclick="toggleRandomPad()" style="margin-left:auto;">✍️ Bảng luyện viết: <span id="rnd-pad-state">BẬT</span></button>
       </div>
 
-      <div class="rnd-workspace" id="rnd-workspace">
-        <div class="rnd-stage">
-          <div class="rnd-card" id="rnd-card" onclick="toggleRandomReveal()">
-            <div class="rnd-card-top">
-              <span class="fc-hv" id="rnd-lesson-tag">Bài 1</span>
+      <div class="rnd-stage">
+        <div class="rnd-card" id="rnd-card">
+          <div class="rnd-card-top">
+            <span class="fc-hv" id="rnd-lesson-tag">Bài 1</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button class="palm-toggle on" id="rnd-pad-toggle" style="padding:4px 10px;font-size:12px;" onclick="toggleRandomPad()">✍️ Khung viết: <span id="rnd-pad-state">BẬT</span></button>
               <span class="rnd-pos" id="rnd-pos-tag">(名)</span>
             </div>
+          </div>
 
-            <div class="rnd-field rnd-zh" id="rnd-zh">你好</div>
-            <div class="rnd-field rnd-py" id="rnd-py">nǐ hǎo</div>
-            <div class="rnd-field rnd-vi" id="rnd-vi">xin chào</div>
+          <!-- Khu vực Chữ Hán: hiện Chữ Hán to HOẶC khung ô Mễ luyện viết ngay tại đây -->
+          <div class="rnd-field rnd-zh" id="rnd-zh" onclick="toggleRandomReveal()">你好</div>
 
-            <div class="rnd-card-tools">
-              <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); speakRandomWord()">🔊 Nghe phát âm</button>
-              <button class="btn btn-soft btn-sm" id="rnd-reveal-btn" onclick="event.stopPropagation(); toggleRandomReveal()">👁️ Hiện đáp án (Space)</button>
+          <div class="rnd-inline-pad" id="rnd-pad-card">
+            <div class="rnd-pad-mini-bar">
+              <div id="rnd-subchar-row" class="subchar-row hidden"></div>
+              <div class="mode-switch">
+                <button class="mode-pill active" id="rnd-mode-guided" onclick="setRandomPadMode('guided')">🧭 Chuẩn nét</button>
+                <button class="mode-pill" id="rnd-mode-free" onclick="setRandomPadMode('free')">🖌️ Tự do</button>
+              </div>
             </div>
-            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">Chạm thẻ (hoặc Space ngoài khung viết) để xem đáp án · Phím → đổi từ</div>
+
+            <div class="pad-frame rnd-pad-frame" id="rnd-pad-frame">
+              <div class="pad-grid"></div>
+              <div class="pad-ghost rnd-pad-ghost hidden" id="rnd-pad-ghost">你好</div>
+              <div id="rnd-hanzi-target"></div>
+              <canvas id="rnd-freehand-canvas" class="hidden"></canvas>
+            </div>
+
+            <div class="status-banner" id="rnd-pad-status" style="margin-top:8px;font-size:12.5px;">
+              ✏️ Viết chữ Hán vào ô Mễ (giữ Space + lướt Touchpad hoặc Apple Pencil)!
+            </div>
+
+            <div class="pencil-controls" id="rnd-guided-controls" style="margin-top:8px;">
+              <button class="btn btn-primary btn-sm" onclick="animateRandomStroke()">▶ Xem mẫu nét</button>
+              <button class="btn btn-sm" onclick="restartRandomQuiz()">🔄 Viết lại</button>
+              <button class="btn btn-sm" onclick="toggleRandomGuidedOutline()">👁️ Bóng mờ</button>
+            </div>
+
+            <div class="pencil-controls hidden" id="rnd-free-controls" style="margin-top:8px;">
+              <button class="btn btn-sm" id="rnd-ghost-btn" onclick="toggleRandomGhost()">👻 So chữ mờ</button>
+              <button class="btn btn-sm" onclick="undoRandomCanvas()">↩️ Hoàn tác</button>
+              <button class="btn btn-sm" onclick="clearRandomCanvas()">🧹 Xóa bảng</button>
+            </div>
           </div>
 
-          <div class="rnd-actions">
-            <button class="btn btn-jade rnd-main-btn" id="rnd-exclude-btn" onclick="excludeCurrentRandomWord()">
-              <span>✅ Đã nhớ — Bỏ tạm khỏi Random</span>
-              <small>Có thể cho vào lại bất cứ lúc nào (Enter)</small>
-            </button>
-            <button class="btn btn-primary rnd-main-btn" id="rnd-next-btn" onclick="nextRandomWord()">
-              <span>🎲 Từ ngẫu nhiên tiếp theo</span>
-              <small>Giữ lại từ này trong vòng ôn (→)</small>
-            </button>
+          <!-- Pinyin & Nghĩa Tiếng Việt ngay bên dưới khung viết -->
+          <div class="rnd-field rnd-py" id="rnd-py" onclick="toggleRandomReveal()">nǐ hǎo</div>
+          <div class="rnd-field rnd-vi" id="rnd-vi" onclick="toggleRandomReveal()">xin chào</div>
+
+          <div class="rnd-card-tools">
+            <button class="btn btn-primary btn-sm" onclick="speakRandomWord()">🔊 Nghe phát âm</button>
+            <button class="btn btn-soft btn-sm" id="rnd-reveal-btn" onclick="toggleRandomReveal()">👁️ Hiện đáp án (Space)</button>
           </div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Đưa trỏ vào ô Mễ + giữ Space lướt Touchpad để viết · Space ngoài ô để hiện đáp án · Phím → đổi từ</div>
         </div>
 
-        <div class="panel-card rnd-pad-card" id="rnd-pad-card">
-          <div class="rnd-pad-header">
-            <div style="font-weight:800;font-size:15px;">✍️ Viết nhớ chữ Hán</div>
-            <div class="mode-switch">
-              <button class="mode-pill active" id="rnd-mode-free" onclick="setRandomPadMode('free')">🖌️ Tự do</button>
-              <button class="mode-pill" id="rnd-mode-guided" onclick="setRandomPadMode('guided')">🧭 Chấm nét</button>
-            </div>
-          </div>
-
-          <div id="rnd-subchar-row" class="subchar-row hidden" style="margin-bottom:8px;"></div>
-
-          <div class="pad-frame rnd-pad-frame" id="rnd-pad-frame">
-            <div class="pad-grid"></div>
-            <div class="pad-ghost rnd-pad-ghost hidden" id="rnd-pad-ghost">你好</div>
-            <canvas id="rnd-freehand-canvas"></canvas>
-            <div id="rnd-hanzi-target" class="hidden"></div>
-          </div>
-
-          <div class="status-banner" id="rnd-pad-status" style="margin-top:10px;font-size:12.5px;">
-            ✏️ Tự viết chữ Hán ra đây rồi bấm "👁️ Hiện đáp án" hoặc "👻 So chữ mờ" để đối chiếu!
-          </div>
-
-          <div class="pencil-controls" id="rnd-free-controls" style="margin-top:10px;">
-            <button class="btn btn-sm" id="rnd-ghost-btn" onclick="toggleRandomGhost()">👻 So chữ mờ</button>
-            <button class="btn btn-sm" onclick="undoRandomCanvas()">↩️ Hoàn tác</button>
-            <button class="btn btn-sm" onclick="clearRandomCanvas()">🧹 Xóa bảng</button>
-          </div>
-
-          <div class="pencil-controls hidden" id="rnd-guided-controls" style="margin-top:10px;">
-            <button class="btn btn-primary btn-sm" onclick="animateRandomStroke()">▶ Xem mẫu nét</button>
-            <button class="btn btn-sm" onclick="restartRandomQuiz()">🔄 Viết lại</button>
-            <button class="btn btn-sm" onclick="toggleRandomGuidedOutline()">👁️ Bóng mờ</button>
-          </div>
+        <div class="rnd-actions">
+          <button class="btn btn-jade rnd-main-btn" id="rnd-exclude-btn" onclick="excludeCurrentRandomWord()">
+            <span>✅ Đã nhớ — Bỏ tạm khỏi Random</span>
+            <small>Có thể cho vào lại bất cứ lúc nào (Enter)</small>
+          </button>
+          <button class="btn btn-primary rnd-main-btn" id="rnd-next-btn" onclick="nextRandomWord()">
+            <span>🎲 Từ ngẫu nhiên tiếp theo</span>
+            <small>Giữ lại từ này trong vòng ôn (→)</small>
+          </button>
         </div>
       </div>
 
@@ -531,8 +533,8 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="data.js?v=15"></script>
-  <script src="vocab_book.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="data.js?v=16"></script>
+  <script src="vocab_book.js?v=16"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

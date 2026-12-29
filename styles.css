@@ -1738,8 +1738,26 @@ html, body {
   margin-bottom: 10px;
 }
 
+.rnd-inline-pad {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 4px 0 6px;
+}
+
+.rnd-pad-mini-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
 .rnd-pad-frame {
-  width: min(100%, 340px);
+  width: min(100%, 310px);
 }
 
 .rnd-pad-ghost {

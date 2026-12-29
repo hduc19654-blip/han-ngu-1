@@ -799,7 +799,7 @@ function openWordInWriter(idx) {
 // ============================================================================
 // TAB 2.5: RANDOM EXAM REVIEW (307 WORDS FROM BOOK VOCABULARY TABLE)
 // ============================================================================
-let rndHide = { zh: false, py: true, vi: true }; // mặc định ẩn Pinyin + Việt để đoán từ Chữ Hán
+let rndHide = { zh: true, py: false, vi: false }; // mặc định ẩn Chữ Hán -> hiện khung ô Mễ luyện viết + Pinyin & Nghĩa ở dưới!
 let rndRevealed = false;
 let rndQueue = [];
 let rndCurrent = null;
@@ -906,6 +906,7 @@ function toggleRandomHide(field) {
   rndRevealed = false;
   updateRandomHideButtons();
   renderRandomCard();
+  if (rndPadEnabled) refreshRandomPadForCurrentWord();
 }
 
 function setRandomHidePreset(hideZh, hidePy, hideVi) {
@@ -913,6 +914,7 @@ function setRandomHidePreset(hideZh, hidePy, hideVi) {
   rndRevealed = false;
   updateRandomHideButtons();
   renderRandomCard();
+  if (rndPadEnabled) refreshRandomPadForCurrentWord();
 }
 
 function toggleRandomReveal() {
@@ -979,10 +981,21 @@ function renderRandomCard() {
   const maskZh = rndHide.zh && !rndRevealed;
   const maskPy = rndHide.py && !rndRevealed;
   const maskVi = rndHide.vi && !rndRevealed;
+  const padCard = document.getElementById("rnd-pad-card");
+
+  if (padCard) {
+    padCard.classList.toggle("hidden", !rndPadEnabled);
+  }
 
   if (zhEl) {
-    zhEl.className = `rnd-field rnd-zh${maskZh ? " masked" : ""}`;
-    zhEl.textContent = maskZh ? "🙈 Chữ Hán đang ẩn" : rndCurrent.zh;
+    // Khi đang bật Khung viết VÀ đang ẩn Chữ Hán (chưa bấm Hiện đáp án) -> thay chỗ Chữ Hán bằng ô Mễ luôn, không hiện chữ Hán!
+    if (rndPadEnabled && maskZh) {
+      zhEl.className = "rnd-field rnd-zh hidden";
+      zhEl.textContent = "";
+    } else {
+      zhEl.className = `rnd-field rnd-zh${maskZh ? " masked" : ""}`;
+      zhEl.textContent = maskZh ? "🙈 Chữ Hán đang ẩn" : rndCurrent.zh;
+    }
   }
   if (pyEl) {
     pyEl.className = `rnd-field rnd-py${maskPy ? " masked" : ""}`;
@@ -1084,9 +1097,9 @@ function renderRandomExcludedList() {
     .join("");
 }
 
-// --- Random Tab Integrated Writing Pad (Freehand + Guided Hanzi Writer + Space Glide) ---
+// --- Random Tab Integrated Writing Pad (Guided Hanzi Writer + Freehand + Space Glide) ---
 let rndPadEnabled = true;
-let rndPadMode = "free"; // 'free' | 'guided'
+let rndPadMode = "guided"; // mặc định 'guided' (chuẩn thứ tự nét giống hệt tab Tập Viết!) | 'free'
 let rndGhostVisible = false;
 let rndGuidedOutline = false;
 let rndSubCharIdx = 0;
@@ -1111,14 +1124,13 @@ function getRandomHanziChars() {
 
 function toggleRandomPad() {
   rndPadEnabled = !rndPadEnabled;
-  const ws = document.getElementById("rnd-workspace");
   const card = document.getElementById("rnd-pad-card");
   const btn = document.getElementById("rnd-pad-toggle");
   const st = document.getElementById("rnd-pad-state");
-  if (ws) ws.classList.toggle("no-pad", !rndPadEnabled);
   if (card) card.classList.toggle("hidden", !rndPadEnabled);
   if (btn) btn.classList.toggle("on", rndPadEnabled);
   if (st) st.textContent = rndPadEnabled ? "BẬT" : "TẮT";
+  renderRandomCard();
   if (rndPadEnabled) {
     refreshRandomPadForCurrentWord();
   } else {
