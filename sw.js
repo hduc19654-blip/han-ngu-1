@@ -1,12 +1,12 @@
-const CACHE_NAME = "hanngu1-pwa-v18";
+const CACHE_NAME = "hanngu1-pwa-v19";
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=18",
-  "./data.js?v=18",
-  "./vocab_book.js?v=18",
-  "./app.js?v=18",
+  "./styles.css?v=19",
+  "./data.js?v=19",
+  "./vocab_book.js?v=19",
+  "./app.js?v=19",
   "./manifest.json",
   "./favicon.svg",
   "./apple-touch-icon.png",

@@ -496,7 +496,7 @@ function switchTab(tab) {
   endSpaceStroke();
   rndSpacePenDown = false;
   document.getElementById("rnd-pad-frame")?.classList.remove("pen-down");
-  endRndSpaceStroke();
+  teardownRandomWriter();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 
   currentTab = tab;
@@ -901,7 +901,7 @@ function pickNextFromQueue() {
   rndHintShown = false;
   rndGhostVisible = false;
   rndSubCharIdx = 0;
-  clearTimeout(rndFlashTimer);
+  teardownRandomWriter();
   renderRandomCard();
   if (rndPadEnabled) {
     refreshRandomPadForCurrentWord();
@@ -1283,6 +1283,8 @@ let rndGhostVisible = false;
 let rndGuidedOutline = false;
 let rndSubCharIdx = 0;
 let rndWriter = null;
+let rndAdvanceTimer = null;
+let rndWriterSession = 0;
 let rndCanvas = null;
 let rndCtx = null;
 let rndIsDrawing = false;
@@ -1481,6 +1483,21 @@ function renderRandomSubCharButtons() {
     .join("");
 }
 
+function teardownRandomWriter() {
+  clearTimeout(rndAdvanceTimer);
+  rndAdvanceTimer = null;
+  clearTimeout(rndFlashTimer);
+  rndFlashTimer = null;
+  rndWriterSession++;
+  endRndSpaceStroke();
+  rndSpacePenDown = false;
+  document.getElementById("rnd-pad-frame")?.classList.remove("pen-down");
+  if (rndWriter) {
+    try { rndWriter.cancelQuiz(); } catch {}
+    rndWriter = null;
+  }
+}
+
 function selectRandomSubChar(i) {
   rndSubCharIdx = i;
   initRandomHanziWriter();
@@ -1490,11 +1507,15 @@ function initRandomHanziWriter() {
   const target = document.getElementById("rnd-hanzi-target");
   const statusEl = document.getElementById("rnd-pad-status");
   if (!target) return;
+  teardownRandomWriter();
   target.innerHTML = "";
   const chars = getRandomHanziChars();
   if (chars.length === 0) return;
-  if (rndSubCharIdx >= chars.length) rndSubCharIdx = 0;
+  if (rndSubCharIdx < 0 || rndSubCharIdx >= chars.length) rndSubCharIdx = 0;
   const ch = chars[rndSubCharIdx];
+  const sessionId = rndWriterSession;
+  const wordId = rndCurrent?.id;
+  const charIdx = rndSubCharIdx;
   renderRandomSubCharButtons();
 
   if (typeof window.HanziWriter === "undefined") {
@@ -1524,18 +1545,18 @@ function initRandomHanziWriter() {
       showHintAfterMisses: 2,
       highlightOnComplete: true
     });
-    startRandomQuiz(ch);
+    startRandomQuiz(ch, sessionId, wordId, charIdx);
   } catch {
     rndPadMode = "free";
     refreshRandomPadForCurrentWord();
   }
 }
 
-function startRandomQuiz(ch) {
-  if (!rndWriter) return;
+function startRandomQuiz(ch, sessionId = rndWriterSession, wordId = rndCurrent?.id, charIdx = rndSubCharIdx) {
+  if (!rndWriter || sessionId !== rndWriterSession) return;
   const statusEl = document.getElementById("rnd-pad-status");
   const chars = getRandomHanziChars();
-  const label = rndHide.zh && !rndRevealed ? `chữ thứ ${rndSubCharIdx + 1}/${chars.length}` : `chữ「${ch}」`;
+  const label = rndHide.zh && !rndRevealed ? `chữ thứ ${charIdx + 1}/${chars.length}` : `chữ「${ch}」`;
   if (statusEl) {
     statusEl.textContent = touchpadMode
       ? `👆 Đưa trỏ vào khung + giữ Space lướt Touchpad (hoặc kéo chuột) để viết ${label}!`
@@ -1543,23 +1564,29 @@ function startRandomQuiz(ch) {
   }
   rndWriter.quiz({
     onMistake: () => {
+      if (sessionId !== rndWriterSession) return;
       playSfx("bad");
       if (statusEl) statusEl.textContent = "💡 Chưa đúng nét — thử lại hoặc bấm '▶ Xem mẫu nét' nhé!";
     },
     onCorrectStroke: data => {
+      if (sessionId !== rndWriterSession) return;
       playSfx("flip");
       if (statusEl) statusEl.textContent = `👍 Chuẩn nét! Còn ${data.strokesRemaining} nét nữa...`;
     },
     onComplete: () => {
+      if (sessionId !== rndWriterSession || !rndCurrent || rndCurrent.id !== wordId) return;
       playSfx("win");
-      if (rndSubCharIdx + 1 < chars.length) {
-        if (statusEl) statusEl.textContent = `🎉 Xong chữ「${ch}」! Chuyển sang chữ tiếp theo...`;
-        setTimeout(() => {
-          rndSubCharIdx++;
+      const nextIdx = charIdx + 1;
+      if (nextIdx < chars.length) {
+        if (statusEl) statusEl.textContent = `🎉 Xong chữ ${charIdx + 1}/${chars.length}! Đang chuyển sang chữ ${nextIdx + 1}...`;
+        clearTimeout(rndAdvanceTimer);
+        rndAdvanceTimer = setTimeout(() => {
+          if (sessionId !== rndWriterSession || !rndCurrent || rndCurrent.id !== wordId) return;
+          rndSubCharIdx = nextIdx;
           initRandomHanziWriter();
-        }, 650);
+        }, 550);
       } else {
-        if (statusEl) statusEl.textContent = `🎉 Xuất sắc! Bạn đã viết chuẩn toàn bộ từ「${rndCurrent?.zh || ch}」!`;
+        if (statusEl) statusEl.textContent = `🎉 Xuất sắc! Bạn đã viết chuẩn toàn bộ từ「${rndCurrent.zh}」!`;
         speakRandomWord();
       }
     }
@@ -1568,15 +1595,26 @@ function startRandomQuiz(ch) {
 
 function animateRandomStroke() {
   if (!rndWriter) return;
+  clearTimeout(rndAdvanceTimer);
   const chars = getRandomHanziChars();
   const ch = chars[rndSubCharIdx] || chars[0];
-  rndWriter.animateCharacter({ onComplete: () => startRandomQuiz(ch) });
+  const sessionId = rndWriterSession;
+  const wordId = rndCurrent?.id;
+  const charIdx = rndSubCharIdx;
+  rndWriter.animateCharacter({
+    onComplete: () => {
+      if (sessionId === rndWriterSession && rndCurrent?.id === wordId) {
+        startRandomQuiz(ch, sessionId, wordId, charIdx);
+      }
+    }
+  });
 }
 
 function restartRandomQuiz() {
+  clearTimeout(rndAdvanceTimer);
   const chars = getRandomHanziChars();
   const ch = chars[rndSubCharIdx] || chars[0];
-  startRandomQuiz(ch);
+  startRandomQuiz(ch, rndWriterSession, rndCurrent?.id, rndSubCharIdx);
 }
 
 function toggleRandomGuidedOutline() {
