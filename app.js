@@ -70,6 +70,7 @@ function defaultState() {
     customVocab: {}, // key: lessonId -> [{ id, zh, py, hv, vi, tip, ex: { zh, py, vi }, custom: true }]
     hiddenVocab: {}, // key: "lessonId:zh" -> true (deleted built-in words)
     randomExcluded: {}, // key: book vocab id ("bk_1") -> true (temporarily excluded from Random)
+    randomHard: {}, // key: book vocab id ("bk_1") -> true (marked hard -> repeat sooner)
     blitzHighScore: 0,
     santaHighScore: 0,
     theme: "light",
@@ -801,6 +802,10 @@ function openWordInWriter(idx) {
 // ============================================================================
 let rndHide = { zh: true, py: false, vi: false }; // mặc định ẩn Chữ Hán -> hiện khung ô Mễ luyện viết + Pinyin & Nghĩa ở dưới!
 let rndRevealed = false;
+let rndHintShown = false;
+let rndAutoSpeak = false;
+let rndCombo = 0;
+let rndFlashTimer = null;
 let rndQueue = [];
 let rndCurrent = null;
 let rndFilterInitialized = false;
@@ -808,6 +813,9 @@ let rndFilterInitialized = false;
 function getBookVocabSource() {
   const list = Array.isArray(window.BOOK_VOCAB_LIST) ? window.BOOK_VOCAB_LIST : [];
   const filterVal = document.getElementById("rnd-lesson-filter")?.value || "all";
+  if (filterVal === "hard") {
+    return list.filter(w => state.randomHard && state.randomHard[w.id]);
+  }
   if (filterVal === "all") return list;
   const lid = Number(filterVal);
   return list.filter(w => w.lesson === lid);
@@ -817,20 +825,33 @@ function getRandomActivePool() {
   if (!state.randomExcluded || typeof state.randomExcluded !== "object") {
     state.randomExcluded = {};
   }
+  if (!state.randomHard || typeof state.randomHard !== "object") {
+    state.randomHard = {};
+  }
   return getBookVocabSource().filter(w => !state.randomExcluded[w.id]);
 }
 
-function initRandomReview() {
+function populateRandomFilterOptions() {
   const sel = document.getElementById("rnd-lesson-filter");
-  if (sel && !rndFilterInitialized) {
-    rndFilterInitialized = true;
-    const totalAll = (window.BOOK_VOCAB_LIST || []).length;
-    const lessonOpts = (window.HAN_NGU_DATA || []).map(l => {
-      const cnt = (window.BOOK_VOCAB_LIST || []).filter(w => w.lesson === l.id).length;
-      return `<option value="${l.id}">Bài ${l.id}: ${l.titleZh} (${cnt} từ)</option>`;
-    }).join("");
-    sel.innerHTML = `<option value="all">📚 Tất cả 15 bài (${totalAll} từ cuối sách)</option>${lessonOpts}`;
-  }
+  if (!sel) return;
+  const prevVal = sel.value || "all";
+  const all = window.BOOK_VOCAB_LIST || [];
+  const hardCount = all.filter(w => state.randomHard && state.randomHard[w.id] && !(state.randomExcluded && state.randomExcluded[w.id])).length;
+  const lessonOpts = (window.HAN_NGU_DATA || []).map(l => {
+    const cnt = all.filter(w => w.lesson === l.id).length;
+    return `<option value="${l.id}">Bài ${l.id}: ${l.titleZh} (${cnt} từ)</option>`;
+  }).join("");
+  sel.innerHTML =
+    `<option value="all">📚 Tất cả 15 bài (${all.length} từ cuối sách)</option>` +
+    `<option value="hard">🔥 Chỉ ôn từ Hay quên (${hardCount} từ)</option>` +
+    lessonOpts;
+  sel.value = prevVal;
+}
+
+function initRandomReview() {
+  populateRandomFilterOptions();
+  rndFilterInitialized = true;
+  document.getElementById("rnd-autospeak-toggle")?.classList.toggle("on", rndAutoSpeak);
 
   updateRandomHideButtons();
   const pool = getRandomActivePool();
@@ -877,11 +898,16 @@ function pickNextFromQueue() {
   }
   rndCurrent = rndQueue.shift() || pool[0];
   rndRevealed = false;
+  rndHintShown = false;
   rndGhostVisible = false;
   rndSubCharIdx = 0;
+  clearTimeout(rndFlashTimer);
   renderRandomCard();
   if (rndPadEnabled) {
     refreshRandomPadForCurrentWord();
+  }
+  if (rndAutoSpeak && rndCurrent) {
+    speakRandomWord();
   }
 }
 
@@ -935,6 +961,136 @@ function speakRandomWord() {
   speakZh(cleanZh || rndCurrent.zh);
 }
 
+function toggleRandomAutoSpeak() {
+  rndAutoSpeak = !rndAutoSpeak;
+  document.getElementById("rnd-autospeak-toggle")?.classList.toggle("on", rndAutoSpeak);
+  showToast(rndAutoSpeak ? "🔊 Đã bật Tự đọc phát âm khi chuyển từ!" : "Đã tắt Tự đọc phát âm.");
+  if (rndAutoSpeak && rndCurrent) speakRandomWord();
+}
+
+function lookupBookWordMeta(word) {
+  if (!word) return null;
+  const cleanTarget = word.zh.replace(/[()（）0…\.]/g, "");
+  for (const l of window.HAN_NGU_DATA || []) {
+    for (const v of l.vocab || []) {
+      if (v.zh === word.zh || v.zh === cleanTarget) {
+        return { hv: v.hv || "", tip: v.tip || "", ex: v.ex || null };
+      }
+    }
+  }
+  return null;
+}
+
+function maskTargetInHintText(text, zh) {
+  if (!text || !zh) return text;
+  const chars = [...zh].filter(c => /[\u4e00-\u9fff]/.test(c));
+  if (chars.length === 0) return text;
+  let masked = text.split(zh).join("___");
+  if (chars.length > 1) {
+    masked = masked.split(chars.join("")).join("___");
+  }
+  return masked;
+}
+
+function renderRandomHintBox() {
+  const box = document.getElementById("rnd-hint-box");
+  const btn = document.getElementById("rnd-hint-btn");
+  if (!box) return;
+  if (!rndCurrent || !rndHintShown) {
+    box.classList.add("hidden");
+    if (btn) btn.classList.remove("btn-soft");
+    return;
+  }
+  if (btn) btn.classList.add("btn-soft");
+
+  const meta = lookupBookWordMeta(rndCurrent);
+  const chars = getRandomHanziChars();
+  const blindZh = rndHide.zh && !rndRevealed;
+
+  let html = "";
+  if (meta && meta.hv) {
+    html += `<span class="hint-hv">Hán-Việt: ${escapeHtml(meta.hv)}</span><br/>`;
+  }
+  html += `<div><strong>💡 Mẹo nhớ:</strong> `;
+  if (meta && meta.tip) {
+    const tipText = blindZh ? maskTargetInHintText(meta.tip, rndCurrent.zh) : meta.tip;
+    html += escapeHtml(tipText);
+  } else {
+    // Gợi ý cấu tạo & từ liên quan cho các từ chỉ có ở bảng cuối sách
+    const related = (window.BOOK_VOCAB_LIST || [])
+      .filter(w => w.id !== rndCurrent.id && chars.some(c => w.zh.includes(c)))
+      .slice(0, 3);
+    const relStr = related.length > 0 && !blindZh
+      ? ` · Từ cùng gốc: ${related.map(r => `${r.zh} (${r.vi})`).join(", ")}`
+      : related.length > 0
+      ? ` · Có chung chữ với: ${related.map(r => r.vi).join(", ")}`
+      : "";
+    html += escapeHtml(`Từ gồm ${chars.length || 1} chữ Hán, nằm ở Bài ${rndCurrent.lesson}${relStr}.`);
+  }
+  html += `</div>`;
+
+  if (meta && meta.ex && meta.ex.zh) {
+    const exZh = blindZh ? maskTargetInHintText(meta.ex.zh, rndCurrent.zh) : meta.ex.zh;
+    const exPy = rndHide.py && !rndRevealed ? "" : ` · ${meta.ex.py || ""}`;
+    const exVi = rndHide.vi && !rndRevealed ? "" : ` — ${meta.ex.vi || ""}`;
+    html += `<div class="hint-ex">💬 <strong>Ví dụ:</strong> ${escapeHtml(exZh)}${escapeHtml(exPy)}${escapeHtml(exVi)}</div>`;
+  }
+
+  box.innerHTML = html;
+  box.classList.remove("hidden");
+}
+
+function showRandomHint() {
+  if (!rndCurrent) return;
+  rndHintShown = !rndHintShown;
+  playSfx("flip");
+  renderRandomHintBox();
+}
+
+function flashRandomOutline() {
+  if (!rndCurrent || !rndPadEnabled) {
+    showToast("Hãy bật Khung viết để dùng Nhá nét 1s nhé!");
+    return;
+  }
+  clearTimeout(rndFlashTimer);
+  playSfx("flip");
+  if (rndPadMode === "guided" && rndWriter) {
+    rndWriter.showOutline();
+    rndFlashTimer = setTimeout(() => {
+      if (rndWriter && !rndGuidedOutline && rndHide.zh && !rndRevealed) {
+        rndWriter.hideOutline();
+      }
+    }, 1200);
+  } else if (rndPadMode === "free") {
+    const ghost = document.getElementById("rnd-pad-ghost");
+    if (ghost) {
+      ghost.classList.remove("hidden");
+      rndFlashTimer = setTimeout(() => {
+        if (!rndGhostVisible) ghost.classList.add("hidden");
+      }, 1200);
+    }
+  }
+}
+
+function markRandomHard() {
+  if (!rndCurrent) return;
+  if (!state.randomHard || typeof state.randomHard !== "object") {
+    state.randomHard = {};
+  }
+  const hardWord = rndCurrent;
+  state.randomHard[hardWord.id] = true;
+  rndCombo = 0;
+  saveState();
+  populateRandomFilterOptions();
+  playSfx("bad");
+  // Chèn lại từ hay quên vào vị trí 2-3 lượt tới trong hàng đợi để ôn lặp ngay!
+  rndQueue = rndQueue.filter(w => w.id !== hardWord.id);
+  const insertAt = Math.min(2, rndQueue.length);
+  rndQueue.splice(insertAt, 0, hardWord);
+  showToast(`🔁 Đã đánh dấu Hay quên「${hardWord.zh}」— sẽ hiện lại sau 2 lượt nữa!`);
+  pickNextFromQueue();
+}
+
 function renderRandomCard() {
   const totalInScope = getBookVocabSource().length;
   const activePool = getRandomActivePool();
@@ -948,28 +1104,43 @@ function renderRandomCard() {
   const viEl = document.getElementById("rnd-vi");
   const lessonTag = document.getElementById("rnd-lesson-tag");
   const posTag = document.getElementById("rnd-pos-tag");
+  const hardBadge = document.getElementById("rnd-hard-badge");
+  const comboBadge = document.getElementById("rnd-combo-badge");
   const revealBtn = document.getElementById("rnd-reveal-btn");
   const exBtn = document.getElementById("rnd-exclude-btn");
+  const hardBtn = document.getElementById("rnd-hard-btn");
   const nextBtn = document.getElementById("rnd-next-btn");
+
+  if (comboBadge) {
+    comboBadge.classList.toggle("hidden", rndCombo < 2);
+    comboBadge.textContent = `🔥 Chuỗi ${rndCombo}`;
+  }
 
   if (!rndCurrent) {
     if (lessonTag) lessonTag.textContent = "Hoàn thành";
     if (posTag) posTag.textContent = "🎉";
+    if (hardBadge) hardBadge.classList.add("hidden");
     if (zhEl) { zhEl.className = "rnd-field rnd-zh"; zhEl.textContent = "🎉"; }
     if (pyEl) { pyEl.className = "rnd-field rnd-py"; pyEl.textContent = "Bạn đã nhớ hết toàn bộ từ trong danh sách này!"; }
     if (viEl) { viEl.className = "rnd-field rnd-vi"; viEl.textContent = "Bấm '🔄 Cho tất cả vào lại' bên dưới để ôn vòng mới nhé."; }
     if (exBtn) exBtn.disabled = true;
+    if (hardBtn) hardBtn.disabled = true;
     if (nextBtn) nextBtn.disabled = true;
     if (revealBtn) revealBtn.classList.add("hidden");
+    renderRandomHintBox();
     return;
   }
 
   if (exBtn) exBtn.disabled = false;
+  if (hardBtn) hardBtn.disabled = false;
   if (nextBtn) nextBtn.disabled = false;
 
   if (lessonTag) lessonTag.textContent = `Bài ${rndCurrent.lesson}`;
   if (posTag) {
     posTag.textContent = rndCurrent.pos ? `(${rndCurrent.pos})` : "Cụm từ";
+  }
+  if (hardBadge) {
+    hardBadge.classList.toggle("hidden", !(state.randomHard && state.randomHard[rndCurrent.id]));
   }
 
   const anyHidden = rndHide.zh || rndHide.py || rndHide.vi;
@@ -1005,6 +1176,7 @@ function renderRandomCard() {
     viEl.className = `rnd-field rnd-vi${maskVi ? " masked" : ""}`;
     viEl.textContent = maskVi ? "🙈 Nghĩa Tiếng Việt đang ẩn" : rndCurrent.vi;
   }
+  renderRandomHintBox();
 }
 
 function excludeCurrentRandomWord() {
@@ -1014,8 +1186,13 @@ function excludeCurrentRandomWord() {
   }
   const excludedZh = rndCurrent.zh;
   state.randomExcluded[rndCurrent.id] = true;
+  if (state.randomHard && state.randomHard[rndCurrent.id]) {
+    delete state.randomHard[rndCurrent.id];
+  }
+  rndCombo++;
   playSfx("good");
-  addXp(3, `Đã bỏ tạm「${excludedZh}」khỏi Random`);
+  addXp(3, `Đã nhớ「${excludedZh}」(Chuỗi ${rndCombo} 🔥)`);
+  populateRandomFilterOptions();
   pickNextFromQueue();
   renderRandomExcludedList();
 }
@@ -3154,6 +3331,11 @@ document.addEventListener("keydown", e => {
     if (e.code === "ArrowRight") {
       e.preventDefault();
       nextRandomWord();
+      return;
+    }
+    if (e.code === "KeyH") {
+      e.preventDefault();
+      showRandomHint();
       return;
     }
     if (e.code === "Enter" && e.target.tagName !== "BUTTON") {
