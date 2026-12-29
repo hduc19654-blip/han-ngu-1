@@ -69,6 +69,7 @@ function defaultState() {
     practicedChars: {}, // key: single char -> true
     customVocab: {}, // key: lessonId -> [{ id, zh, py, hv, vi, tip, ex: { zh, py, vi }, custom: true }]
     hiddenVocab: {}, // key: "lessonId:zh" -> true (deleted built-in words)
+    randomExcluded: {}, // key: book vocab id ("bk_1") -> true (temporarily excluded from Random)
     blitzHighScore: 0,
     santaHighScore: 0,
     theme: "light",
@@ -505,6 +506,7 @@ function switchTab(tab) {
 
   if (tab === "roadmap") renderRoadmap();
   if (tab === "flashcard") loadFlashcards();
+  if (tab === "random") initRandomReview();
   if (tab === "writing") renderWritingStudio();
   if (tab === "games") startActiveGame();
   if (tab === "dialogue") renderDialogue();
@@ -789,6 +791,285 @@ function openWordInWriter(idx) {
   wrWordIndex = idx;
   wrCharIndex = 0;
   switchTab("writing");
+}
+
+// ============================================================================
+// TAB 2.5: RANDOM EXAM REVIEW (307 WORDS FROM BOOK VOCABULARY TABLE)
+// ============================================================================
+let rndHide = { zh: false, py: true, vi: true }; // mặc định ẩn Pinyin + Việt để đoán từ Chữ Hán
+let rndRevealed = false;
+let rndQueue = [];
+let rndCurrent = null;
+let rndFilterInitialized = false;
+
+function getBookVocabSource() {
+  const list = Array.isArray(window.BOOK_VOCAB_LIST) ? window.BOOK_VOCAB_LIST : [];
+  const filterVal = document.getElementById("rnd-lesson-filter")?.value || "all";
+  if (filterVal === "all") return list;
+  const lid = Number(filterVal);
+  return list.filter(w => w.lesson === lid);
+}
+
+function getRandomActivePool() {
+  if (!state.randomExcluded || typeof state.randomExcluded !== "object") {
+    state.randomExcluded = {};
+  }
+  return getBookVocabSource().filter(w => !state.randomExcluded[w.id]);
+}
+
+function initRandomReview() {
+  const sel = document.getElementById("rnd-lesson-filter");
+  if (sel && !rndFilterInitialized) {
+    rndFilterInitialized = true;
+    const totalAll = (window.BOOK_VOCAB_LIST || []).length;
+    const lessonOpts = (window.HAN_NGU_DATA || []).map(l => {
+      const cnt = (window.BOOK_VOCAB_LIST || []).filter(w => w.lesson === l.id).length;
+      return `<option value="${l.id}">Bài ${l.id}: ${l.titleZh} (${cnt} từ)</option>`;
+    }).join("");
+    sel.innerHTML = `<option value="all">📚 Tất cả 15 bài (${totalAll} từ cuối sách)</option>${lessonOpts}`;
+  }
+
+  updateRandomHideButtons();
+  const pool = getRandomActivePool();
+  if (!rndCurrent || !pool.some(w => w.id === rndCurrent.id)) {
+    refillRandomQueue();
+    pickNextFromQueue();
+  } else {
+    renderRandomCard();
+  }
+  renderRandomExcludedList();
+}
+
+function onRandomFilterChange() {
+  rndCurrent = null;
+  refillRandomQueue();
+  pickNextFromQueue();
+  renderRandomExcludedList();
+}
+
+function refillRandomQueue() {
+  const pool = getRandomActivePool();
+  rndQueue = shuffleArr(pool);
+  // Tránh lặp lại đúng từ vừa xem ở đầu vòng mới
+  if (rndCurrent && rndQueue.length > 1 && rndQueue[0].id === rndCurrent.id) {
+    const swapIdx = 1 + Math.floor(Math.random() * (rndQueue.length - 1));
+    [rndQueue[0], rndQueue[swapIdx]] = [rndQueue[swapIdx], rndQueue[0]];
+  }
+}
+
+function pickNextFromQueue() {
+  const pool = getRandomActivePool();
+  if (pool.length === 0) {
+    rndCurrent = null;
+    rndQueue = [];
+    rndRevealed = false;
+    renderRandomCard();
+    return;
+  }
+  // Lọc các từ đã bị bỏ tạm khỏi hàng đợi hiện tại
+  rndQueue = rndQueue.filter(w => !state.randomExcluded[w.id]);
+  if (rndQueue.length === 0) {
+    refillRandomQueue();
+  }
+  rndCurrent = rndQueue.shift() || pool[0];
+  rndRevealed = false;
+  renderRandomCard();
+}
+
+function nextRandomWord() {
+  pickNextFromQueue();
+  playSfx("flip");
+}
+
+function updateRandomHideButtons() {
+  document.getElementById("rnd-hide-zh")?.classList.toggle("on", rndHide.zh);
+  document.getElementById("rnd-hide-py")?.classList.toggle("on", rndHide.py);
+  document.getElementById("rnd-hide-vi")?.classList.toggle("on", rndHide.vi);
+}
+
+function toggleRandomHide(field) {
+  const next = { ...rndHide, [field]: !rndHide[field] };
+  if (next.zh && next.py && next.vi) {
+    showToast("Giữ lại ít nhất 1 phần để đoán nhé (tối đa ẩn 2/3)!");
+    return;
+  }
+  rndHide = next;
+  rndRevealed = false;
+  updateRandomHideButtons();
+  renderRandomCard();
+}
+
+function setRandomHidePreset(hideZh, hidePy, hideVi) {
+  rndHide = { zh: hideZh, py: hidePy, vi: hideVi };
+  rndRevealed = false;
+  updateRandomHideButtons();
+  renderRandomCard();
+}
+
+function toggleRandomReveal() {
+  if (!rndCurrent) return;
+  if (!rndHide.zh && !rndHide.py && !rndHide.vi) return;
+  rndRevealed = !rndRevealed;
+  playSfx("flip");
+  renderRandomCard();
+}
+
+function speakRandomWord() {
+  if (!rndCurrent) return;
+  // Bỏ dấu ngoặc/ba chấm để phát âm tự nhiên hơn (VD: 没(有) -> 没有, 太……了 -> 太了)
+  const cleanZh = rndCurrent.zh.replace(/[()（）0…\.]/g, "");
+  speakZh(cleanZh || rndCurrent.zh);
+}
+
+function renderRandomCard() {
+  const totalInScope = getBookVocabSource().length;
+  const activePool = getRandomActivePool();
+  const statEl = document.getElementById("rnd-pool-stat");
+  if (statEl) {
+    statEl.textContent = `Còn lại: ${activePool.length} / ${totalInScope} từ`;
+  }
+
+  const zhEl = document.getElementById("rnd-zh");
+  const pyEl = document.getElementById("rnd-py");
+  const viEl = document.getElementById("rnd-vi");
+  const lessonTag = document.getElementById("rnd-lesson-tag");
+  const posTag = document.getElementById("rnd-pos-tag");
+  const revealBtn = document.getElementById("rnd-reveal-btn");
+  const exBtn = document.getElementById("rnd-exclude-btn");
+  const nextBtn = document.getElementById("rnd-next-btn");
+
+  if (!rndCurrent) {
+    if (lessonTag) lessonTag.textContent = "Hoàn thành";
+    if (posTag) posTag.textContent = "🎉";
+    if (zhEl) { zhEl.className = "rnd-field rnd-zh"; zhEl.textContent = "🎉"; }
+    if (pyEl) { pyEl.className = "rnd-field rnd-py"; pyEl.textContent = "Bạn đã nhớ hết toàn bộ từ trong danh sách này!"; }
+    if (viEl) { viEl.className = "rnd-field rnd-vi"; viEl.textContent = "Bấm '🔄 Cho tất cả vào lại' bên dưới để ôn vòng mới nhé."; }
+    if (exBtn) exBtn.disabled = true;
+    if (nextBtn) nextBtn.disabled = true;
+    if (revealBtn) revealBtn.classList.add("hidden");
+    return;
+  }
+
+  if (exBtn) exBtn.disabled = false;
+  if (nextBtn) nextBtn.disabled = false;
+
+  if (lessonTag) lessonTag.textContent = `Bài ${rndCurrent.lesson}`;
+  if (posTag) {
+    posTag.textContent = rndCurrent.pos ? `(${rndCurrent.pos})` : "Cụm từ";
+  }
+
+  const anyHidden = rndHide.zh || rndHide.py || rndHide.vi;
+  if (revealBtn) {
+    revealBtn.classList.toggle("hidden", !anyHidden);
+    revealBtn.textContent = rndRevealed ? "🙈 Ẩn lại (Space)" : "👁️ Hiện đáp án (Space)";
+  }
+
+  const maskZh = rndHide.zh && !rndRevealed;
+  const maskPy = rndHide.py && !rndRevealed;
+  const maskVi = rndHide.vi && !rndRevealed;
+
+  if (zhEl) {
+    zhEl.className = `rnd-field rnd-zh${maskZh ? " masked" : ""}`;
+    zhEl.textContent = maskZh ? "🙈 Chữ Hán đang ẩn" : rndCurrent.zh;
+  }
+  if (pyEl) {
+    pyEl.className = `rnd-field rnd-py${maskPy ? " masked" : ""}`;
+    pyEl.textContent = maskPy ? "🙈 Pinyin đang ẩn" : rndCurrent.py;
+  }
+  if (viEl) {
+    viEl.className = `rnd-field rnd-vi${maskVi ? " masked" : ""}`;
+    viEl.textContent = maskVi ? "🙈 Nghĩa Tiếng Việt đang ẩn" : rndCurrent.vi;
+  }
+}
+
+function excludeCurrentRandomWord() {
+  if (!rndCurrent) return;
+  if (!state.randomExcluded || typeof state.randomExcluded !== "object") {
+    state.randomExcluded = {};
+  }
+  const excludedZh = rndCurrent.zh;
+  state.randomExcluded[rndCurrent.id] = true;
+  playSfx("good");
+  addXp(3, `Đã bỏ tạm「${excludedZh}」khỏi Random`);
+  pickNextFromQueue();
+  renderRandomExcludedList();
+}
+
+function restoreRandomWord(id) {
+  if (!state.randomExcluded || !state.randomExcluded[id]) return;
+  const item = (window.BOOK_VOCAB_LIST || []).find(w => w.id === id);
+  delete state.randomExcluded[id];
+  saveState();
+  if (item) {
+    // Cho ngay vào hàng đợi random và nếu đang hết từ thì hiện luôn
+    rndQueue.push(item);
+    if (!rndCurrent) pickNextFromQueue();
+    else renderRandomCard();
+    showToast(`↩️ Đã cho「${item.zh}」vào lại vòng Random!`);
+  }
+  renderRandomExcludedList();
+}
+
+function restoreAllRandomWords() {
+  const scope = getBookVocabSource();
+  let count = 0;
+  for (const w of scope) {
+    if (state.randomExcluded && state.randomExcluded[w.id]) {
+      delete state.randomExcluded[w.id];
+      count++;
+    }
+  }
+  if (count === 0) {
+    showToast("Chưa có từ nào bị bỏ tạm trong danh sách này.");
+    return;
+  }
+  saveState();
+  refillRandomQueue();
+  if (!rndCurrent) pickNextFromQueue();
+  else renderRandomCard();
+  renderRandomExcludedList();
+  showToast(`🔄 Đã cho lại toàn bộ ${count} từ vào vòng Random!`);
+}
+
+function renderRandomExcludedList() {
+  const scope = getBookVocabSource();
+  const excluded = scope.filter(w => state.randomExcluded && state.randomExcluded[w.id]);
+  const countEl = document.getElementById("rnd-excluded-count");
+  const listEl = document.getElementById("rnd-excluded-list");
+  const restoreAllBtn = document.getElementById("rnd-restore-all-btn");
+  if (countEl) countEl.textContent = excluded.length;
+  if (restoreAllBtn) restoreAllBtn.disabled = excluded.length === 0;
+  if (!listEl) return;
+
+  if (excluded.length === 0) {
+    listEl.innerHTML = `<div style="font-size:13px;color:var(--text-muted);padding:6px 0;">Chưa có từ nào được bỏ tạm. Khi gặp từ đã thuộc, bấm <strong>✅ Đã nhớ — Bỏ tạm khỏi Random</strong> nhé!</div>`;
+    return;
+  }
+
+  const q = normalizeSearchText(document.getElementById("rnd-ex-search")?.value || "");
+  const filtered = q
+    ? excluded.filter(w =>
+        w.zh.includes(q) ||
+        normalizeSearchText(w.py).includes(q) ||
+        normalizeSearchText(w.vi).includes(q)
+      )
+    : excluded;
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div style="font-size:13px;color:var(--text-muted);padding:6px 0;">Không tìm thấy từ nào khớp với từ khóa.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered
+    .map(w => `
+      <div class="rnd-ex-chip">
+        <span class="rnd-ex-zh">${escapeHtml(w.zh)}</span>
+        <span class="rnd-ex-py">${escapeHtml(w.py)}</span>
+        <span class="rnd-ex-vi">— ${escapeHtml(w.vi)} (B.${w.lesson})</span>
+        <button class="rnd-ex-restore" onclick="restoreRandomWord('${w.id}')">↩️ Cho lại</button>
+      </div>
+    `)
+    .join("");
 }
 
 // ============================================================================
@@ -2034,6 +2315,7 @@ function resetProgress() {
 function refreshActiveView() {
   renderRoadmap();
   if (currentTab === "flashcard") loadFlashcards();
+  else if (currentTab === "random") initRandomReview();
   else if (currentTab === "writing") renderWritingStudio();
   else if (currentTab === "games") startActiveGame();
 }
@@ -2419,6 +2701,23 @@ document.addEventListener("keydown", e => {
     e.preventDefault();
     flipCard();
     return;
+  }
+  if (currentTab === "random" && !["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
+    if (e.code === "Space") {
+      e.preventDefault();
+      toggleRandomReveal();
+      return;
+    }
+    if (e.code === "ArrowRight") {
+      e.preventDefault();
+      nextRandomWord();
+      return;
+    }
+    if (e.code === "Enter" && e.target.tagName !== "BUTTON") {
+      e.preventDefault();
+      excludeCurrentRandomWord();
+      return;
+    }
   }
   if (currentTab === "writing" && touchpadMode && e.code === "Space") {
     if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;

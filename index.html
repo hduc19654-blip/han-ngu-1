@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
   <!-- Hanzi Writer CDN để hiển thị thứ tự nét chuẩn & chấm nét Apple Pencil (tự chuyển về bảng tự do khi offline) -->
   <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js" defer></script>
 </head>
@@ -85,6 +85,7 @@
   <nav class="nav-tabs" role="tablist">
     <button class="nav-tab active" data-tab="roadmap" onclick="switchTab('roadmap')">🗺️ Lộ trình 15 Bài</button>
     <button class="nav-tab" data-tab="flashcard" onclick="switchTab('flashcard')">⚡ Flashcard &amp; Từ mới</button>
+    <button class="nav-tab" data-tab="random" onclick="switchTab('random')">🎲 Random Ôn Thi</button>
     <button class="nav-tab" data-tab="writing" onclick="switchTab('writing')">✍️ Tập Viết Apple Pencil</button>
     <button class="nav-tab" data-tab="games" onclick="switchTab('games')">🎮 Mini-Game Nhớ Nhanh</button>
     <button class="nav-tab" data-tab="dialogue" onclick="switchTab('dialogue')">📖 Bài Khóa &amp; Ngữ Pháp</button>
@@ -100,6 +101,7 @@
         </div>
         <div class="hero-actions">
           <button class="btn btn-white" onclick="startSrsReview()">🧠 Ôn tập thông minh (<span id="srs-due-count">0</span>)</button>
+          <button class="btn btn-glass" onclick="switchTab('random')">🎲 Random 307 từ cuối sách</button>
           <button class="btn btn-glass" onclick="switchTab('writing')">✍️ Luyện viết ngay</button>
           <button class="btn btn-glass" onclick="openSantaGame()">🎅 Chơi Noel Giao Quà</button>
         </div>
@@ -170,6 +172,75 @@
         </div>
       </div>
       <div id="vocab-list" class="vocab-grid"></div>
+    </section>
+
+    <!-- TAB 2.5: RANDOM EXAM REVIEW (307 WORDS FROM BOOK VOCABULARY TABLE) -->
+    <section id="view-random" class="view">
+      <div class="lesson-bar">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <select id="rnd-lesson-filter" class="lesson-select" onchange="onRandomFilterChange()">
+            <option value="all">📚 Tất cả 15 bài (307 từ cuối sách)</option>
+          </select>
+          <span class="stat-pill xp" id="rnd-pool-stat">Còn lại: 307 / 307 từ</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button class="palm-toggle" id="rnd-hide-zh" onclick="toggleRandomHide('zh')">🙈 Ẩn Chữ Hán</button>
+          <button class="palm-toggle" id="rnd-hide-py" onclick="toggleRandomHide('py')">🙈 Ẩn Pinyin</button>
+          <button class="palm-toggle" id="rnd-hide-vi" onclick="toggleRandomHide('vi')">🙈 Ẩn Tiếng Việt</button>
+        </div>
+      </div>
+
+      <div class="rnd-presets">
+        <span style="font-size:12px;font-weight:700;color:var(--text-muted);">Chọn nhanh (ẩn 2/3):</span>
+        <button class="btn btn-sm" onclick="setRandomHidePreset(false, true, true)">Chỉ hiện Chữ Hán</button>
+        <button class="btn btn-sm" onclick="setRandomHidePreset(true, false, true)">Chỉ hiện Pinyin</button>
+        <button class="btn btn-sm" onclick="setRandomHidePreset(true, true, false)">Chỉ hiện Tiếng Việt</button>
+        <button class="btn btn-sm" onclick="setRandomHidePreset(false, false, false)">👁️ Hiện cả 3</button>
+      </div>
+
+      <div class="rnd-stage">
+        <div class="rnd-card" id="rnd-card" onclick="toggleRandomReveal()">
+          <div class="rnd-card-top">
+            <span class="fc-hv" id="rnd-lesson-tag">Bài 1</span>
+            <span class="rnd-pos" id="rnd-pos-tag">(名)</span>
+          </div>
+
+          <div class="rnd-field rnd-zh" id="rnd-zh">你好</div>
+          <div class="rnd-field rnd-py" id="rnd-py">nǐ hǎo</div>
+          <div class="rnd-field rnd-vi" id="rnd-vi">xin chào</div>
+
+          <div class="rnd-card-tools">
+            <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); speakRandomWord()">🔊 Nghe phát âm</button>
+            <button class="btn btn-soft btn-sm" id="rnd-reveal-btn" onclick="event.stopPropagation(); toggleRandomReveal()">👁️ Hiện đáp án (Space)</button>
+          </div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">Chạm vào thẻ (hoặc phím Space) để xem phần bị ẩn · Phím → để đổi từ</div>
+        </div>
+
+        <div class="rnd-actions">
+          <button class="btn btn-jade rnd-main-btn" id="rnd-exclude-btn" onclick="excludeCurrentRandomWord()">
+            <span>✅ Đã nhớ — Bỏ tạm khỏi Random</span>
+            <small>Có thể cho vào lại bất cứ lúc nào (Enter)</small>
+          </button>
+          <button class="btn btn-primary rnd-main-btn" id="rnd-next-btn" onclick="nextRandomWord()">
+            <span>🎲 Từ ngẫu nhiên tiếp theo</span>
+            <small>Giữ lại từ này trong vòng ôn (→)</small>
+          </button>
+        </div>
+      </div>
+
+      <div class="panel-card" style="margin-top:20px;">
+        <div class="rnd-ex-header">
+          <div>
+            <h3 style="margin:0;">📦 Từ đã nhớ — Bỏ tạm khỏi Random (<span id="rnd-excluded-count">0</span>)</h3>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Bấm <strong>↩️ Cho lại</strong> ở từng từ hoặc khôi phục tất cả để đưa lại vào vòng Random.</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input type="text" id="rnd-ex-search" class="form-input" style="width:190px;padding:7px 10px;font-size:13px;" placeholder="🔍 Tìm từ đã bỏ tạm..." oninput="renderRandomExcludedList()" />
+            <button class="btn btn-sm btn-soft" id="rnd-restore-all-btn" onclick="restoreAllRandomWords()">🔄 Cho tất cả vào lại</button>
+          </div>
+        </div>
+        <div id="rnd-excluded-list" class="rnd-excluded-list"></div>
+      </div>
     </section>
 
     <!-- TAB 3: WRITING STUDIO (APPLE PENCIL) -->
@@ -422,7 +493,8 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="data.js?v=13"></script>
-  <script src="app.js?v=13"></script>
+  <script src="data.js?v=14"></script>
+  <script src="vocab_book.js?v=14"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>

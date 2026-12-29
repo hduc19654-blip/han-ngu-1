@@ -1685,4 +1685,194 @@ html, body {
   opacity: 1;
 }
 
+/* ============================================================================
+   TAB: RANDOM EXAM REVIEW (307 WORDS FROM BOOK VOCABULARY TABLE)
+   ============================================================================ */
+.rnd-presets {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.rnd-stage {
+  max-width: 620px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rnd-card {
+  background: var(--bg-card);
+  border: 2px solid var(--border);
+  border-radius: 24px;
+  padding: 26px 22px 22px;
+  text-align: center;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+  user-select: none;
+}
+
+.rnd-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+}
+
+.rnd-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rnd-pos {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.rnd-field {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.rnd-zh {
+  font-family: var(--font-zh);
+  font-size: clamp(44px, 9vw, 68px);
+  font-weight: 700;
+  line-height: 1.15;
+  margin-top: 4px;
+}
+
+.rnd-py {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.rnd-vi {
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--text);
+  max-width: 92%;
+}
+
+.rnd-field.masked {
+  font-family: var(--font-ui) !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: var(--text-muted) !important;
+  background: var(--bg-subtle);
+  border: 1.5px dashed var(--border);
+  border-radius: 12px;
+  padding: 8px 20px;
+  min-width: 190px;
+}
+
+.rnd-card-tools {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.rnd-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 540px) {
+  .rnd-actions { grid-template-columns: 1fr; }
+}
+
+.rnd-main-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 13px 16px;
+  font-size: 15px;
+}
+
+.rnd-main-btn small {
+  font-size: 11.5px;
+  font-weight: 500;
+  opacity: 0.88;
+}
+
+.rnd-ex-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.rnd-excluded-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.rnd-ex-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-subtle);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.rnd-ex-zh {
+  font-family: var(--font-zh-sans);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.rnd-ex-py {
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.rnd-ex-vi {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.rnd-ex-restore {
+  border: 1px solid var(--jade);
+  background: var(--jade-soft);
+  color: var(--jade);
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.rnd-ex-restore:hover {
+  background: var(--jade);
+  color: #fff;
+}
+
 .hidden { display: none !important; }
