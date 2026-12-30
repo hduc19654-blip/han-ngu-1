@@ -1563,6 +1563,7 @@ function startRandomQuiz(ch, sessionId = rndWriterSession, wordId = rndCurrent?.
       : `✏️ Viết ${label} đúng thứ tự nét (sai 2 lần sẽ có gợi ý nét)!`;
   }
   rndWriter.quiz({
+    leniency: 1.65,
     onMistake: () => {
       if (sessionId !== rndWriterSession) return;
       playSfx("bad");
@@ -1894,6 +1895,7 @@ function startStrokeQuiz(ch) {
     ? `👆 Giữ phím Space + lướt Touchpad để viết chữ「${ch}」đúng thứ tự nét!`
     : `✏️ Tập viết chữ「${ch}」đúng thứ tự nét (sai 2 lần sẽ có gợi ý nét)!`;
   writerInstance.quiz({
+    leniency: 1.65,
     onMistake: () => {
       playSfx("bad");
       statusEl.textContent = "💡 Chưa đúng nét — thử lại hoặc bấm '▶ Xem mẫu nét' nhé!";
